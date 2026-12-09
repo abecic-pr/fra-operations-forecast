@@ -14,7 +14,7 @@ from .verification import comparison_payload, remember_forecast
 from .wind_ml import MODEL_VERSION
 
 
-def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None):
+def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, serve_stale_seconds=3600, refresh_wait_seconds=240):
     data_dir = Path(data_dir)
     presentation = Path(__file__).parent / "presentation"
     refresh_lock = threading.Lock()
@@ -62,8 +62,13 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None):
         def do_GET(self):
             if urlsplit(self.path).path == "/api/forecast" and refresh_after_seconds is not None:
                 snapshot = data_dir / "forecast.json"
-                stale = lambda: not snapshot.exists() or time.time() - snapshot.stat().st_mtime > refresh_after_seconds
-                if stale() and refresh_lock.acquire(blocking=not snapshot.exists()):
+                age = lambda: time.time() - snapshot.stat().st_mtime if snapshot.exists() else float("inf")
+                stale = lambda: age() > refresh_after_seconds
+                # A snapshot older than serve_stale_seconds (e.g. the packaged bundle after a cold
+                # start) no longer covers the next 48 h, and serverless hosts freeze background
+                # threads after the response, so such a snapshot is refreshed before answering.
+                wait = age() > serve_stale_seconds
+                if stale() and refresh_lock.acquire(timeout=refresh_wait_seconds if wait else 0):
                     def update():
                         try:
                             if stale():
@@ -72,12 +77,12 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None):
                             self.log_error("Automatic refresh failed: %s", exc)
                         finally:
                             refresh_lock.release()
-                    # Cold-start requests wait for the first snapshot; later visitors get the saved
-                    # one at once while it refreshes, and the dashboard's 30 s poll picks up the update.
-                    if snapshot.exists():
-                        threading.Thread(target=update, daemon=True).start()
-                    else:
+                    # Mildly stale snapshots are served at once while one refresh runs behind;
+                    # the dashboard's 30 s poll picks up the update.
+                    if wait:
                         update()
+                    else:
+                        threading.Thread(target=update, daemon=True).start()
             if urlsplit(self.path).path == '/api/weather-bot/status':
                 return self.send_json(200, weather_bot.status())
             if urlsplit(self.path).path == '/api/weather-bot/preview':
