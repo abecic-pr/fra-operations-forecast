@@ -678,3 +678,17 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 @media (prefers-reduced-motion: reduce) {
   .startup *, .startup *::before { animation: none !important; }
 }
+
+/* Optional wind speed label at the airport point (DWD 01420). */
+.map-tools button.wind-speed-toggle { font: 650 12px/1 -apple-system,BlinkMacSystemFont,sans-serif; letter-spacing: .02em; }
+.wind-speed-marker { position: absolute; left: 0; top: 0; z-index: 460; pointer-events: none; will-change: transform; }
+.wind-speed-dot { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #23333099, 0 2px 8px #07181466; }
+.wind-speed-card { position: absolute; left: 0; top: 0; transform: translate(calc(-100% - 16px), -50%); display: flex; align-items: center; gap: 10px; padding: 9px 13px 9px 9px; border-radius: 14px; background: #233330eb; border: 1px solid #ffffff38; color: #fff; white-space: nowrap; box-shadow: 0 6px 20px #07181455; font: 500 11px/1.3 -apple-system,BlinkMacSystemFont,sans-serif; }
+.wind-speed-card::after { content: ""; position: absolute; right: -6px; top: 50%; width: 10px; height: 10px; background: #233330eb; border-top: 1px solid #ffffff38; border-right: 1px solid #ffffff38; transform: translateY(-50%) rotate(45deg); }
+.wind-speed-arrow { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--wind-color); color: #10201d; font-size: 19px; font-weight: 700; }
+.wind-speed-card > span:last-child { display: grid; gap: 1px; }
+.wind-speed-card strong { font-size: 20px; font-weight: 650; letter-spacing: -.01em; }
+.wind-speed-card strong small { font-size: 12px; font-weight: 500; color: #c7d5ce; }
+.wind-speed-card em { font-style: normal; color: #c7d5ce; font-size: 10.5px; }
+.wind-speed-card.is-missing { padding: 9px 13px; }
+@media (prefers-reduced-motion: no-preference) { .wind-speed-arrow { transition: transform .4s ease; } }
