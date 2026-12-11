@@ -116,6 +116,27 @@ class HostingTests(unittest.TestCase):
                 server.server_close()
                 worker.join()
 
+    def test_missing_winter_file_is_built_before_answering(self):
+        # A new serverless instance has no winter.json; it must not answer 404 until a full refresh.
+        with tempfile.TemporaryDirectory() as folder:
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(folder, refresh_after_seconds=600))
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            def build(root, client, **kwargs):
+                (Path(root) / "winter.json").write_text('{"schema_version": "winter-0.1"}')
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            try:
+                with patch("fra_forecast.winter.refresh_winter", side_effect=build) as fetch:
+                    connection.request("GET", "/api/winter")
+                    response = connection.getresponse()
+                    self.assertEqual((response.status, json.loads(response.read())), (200, {"schema_version": "winter-0.1"}))
+                    fetch.assert_called_once()
+            finally:
+                connection.close()
+                server.shutdown()
+                server.server_close()
+                worker.join()
+
     def test_packaging_excludes_secrets_and_training_files(self):
         with tempfile.TemporaryDirectory() as folder:
             source, target = Path(folder) / "source", Path(folder) / "bundle"

@@ -84,6 +84,20 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, 
                         update()
                     else:
                         threading.Thread(target=update, daemon=True).start()
+            if urlsplit(self.path).path == "/api/winter" and refresh_after_seconds is not None:
+                # Serverless instances start without winter.json; its refresh takes seconds,
+                # so it runs before answering instead of waiting for a full forecast refresh.
+                winter_file = data_dir / "winter.json"
+                if (not winter_file.exists() or time.time() - winter_file.stat().st_mtime > refresh_after_seconds) \
+                        and refresh_lock.acquire(timeout=60):
+                    try:
+                        from .sources import SourceClient
+                        from .winter import refresh_winter
+                        refresh_winter(data_dir, SourceClient(data_dir), progress=lambda *a, **k: None)
+                    except (OSError, ValueError, KeyError) as exc:
+                        self.log_error("Winter refresh failed: %s", exc)
+                    finally:
+                        refresh_lock.release()
             if urlsplit(self.path).path == '/api/weather-bot/status':
                 return self.send_json(200, weather_bot.status())
             if urlsplit(self.path).path == '/api/weather-bot/preview':
