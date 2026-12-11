@@ -24,11 +24,12 @@ LIVE_FIELDS = WIND_FIELDS + ",temperature_2m"  # temperature feeds online learni
 LAT, LON = 50.0259, 8.5213  # DWD station, for forecast/observation alignment.
 
 
-def write_json(path, data):
+def write_json(path, data, compact=False):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
+    text = json.dumps(data, separators=(",", ":"), ensure_ascii=False, allow_nan=False) if compact else json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)
+    temp.write_text(text + "\n")
     temp.replace(path)
 
 

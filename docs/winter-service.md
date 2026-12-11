@@ -4,7 +4,7 @@ Requested by Philipp on 11 December 2026. This is a user-requested extension, no
 
 ## Implemented
 
-- `fra_forecast/winter.py` runs during every refresh and writes `winter.json`. The API serves it at `/api/winter`, schema `winter-0.1`. `forecast.json` is unchanged.
+- `fra_forecast/winter.py` runs during every refresh and writes `winter.json` (compact JSON, about 120 KB). The API serves it at `/api/winter`, schema `winter-0.1`. `forecast.json` is unchanged.
 - **Snow forecast:** Open-Meteo hourly data, `models=icon_seamless` (ICON-D2, then ICON-EU), 48 h, point DWD 01420. The fields are temperature, dew point, precipitation (mm), snowfall (cm), snow depth (m), freezing level (m) and weather code. Units are checked. The wet-bulb temperature is derived from temperature and dew point (Stull 2011).
 - **Radar:**
   - Source: DWD RADVOR RV composite, `https://opendata.dwd.de/weather/radar/composite/rv/`. It covers 5-minute precipitation at 1 km resolution, with an analysis and a nowcast to +120 min, delivered as HDF5. It requires `h5py`.
@@ -22,6 +22,7 @@ Requested by Philipp on 11 December 2026. This is a user-requested extension, no
   - The left half keeps the airport map with the wind overlay. A label at the airport shows the winter-service level for the selected hour, next to the wind-speed label. A legend shows the level, the order status and the radar nowcast at the airport.
   - The right half is a second map of the region. It shows the radar cells, their +60 min outlines and motion arrows, and FRA. It has a header with the radar time, the cell count and the motion, plus ✕ to close.
   - A sheet at the bottom lists the three most relevant cells, sorted by arrival at FRA and then by distance.
+  - **Time slider:** play, step and a range from −60 to +120 min in 15-minute steps. Past frames (−60…−15 min) are measured DWD RADOLAN RY composites (`https://opendata.dwd.de/weather/radar/radolan/ry/`, RATE mm/h, same 1 km grid, about 85 KB each; only provenance is stored). +15…+120 min are the RV nowcast. "Now" shows the full cell view with motion; other steps show that frame's cells only. Labels say *Measured* or *Nowcast*. Data: `radar.timeline[]` with `minutes`, `valid_time`, `kind`, `cell_count` and up to 30 `cells` per frame (outline at 3 decimals). A missing RY frame is skipped, not filled.
   - On screens up to 900 px wide, the two halves are stacked.
 - **Model inputs:** every refresh appends the hourly inputs and radar features to `winter/features.jsonl`. This is a training-ready input log. It contains no labels.
 

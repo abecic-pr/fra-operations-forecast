@@ -752,3 +752,16 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
   .radar-split-meta { display: none; }
   .map-experience.is-split .snow-legend { display: none; }
 }
+
+.radar-split-time { position: absolute; top: 92px; left: 20px; z-index: 700; width: min(440px, calc(100% - 44px)); box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 16px; }
+.radar-split-time button { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; border: 1px solid #ffffff30; background: #ffffff10; color: #fff; cursor: pointer; font-size: 13px; }
+.radar-split-time button:hover { background: #ffffff22; }
+.radar-split-time label { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.radar-split-time label > span:first-child { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; }
+.radar-split-time strong { font-size: 13px; font-weight: 600; }
+.radar-split-time em { font-style: normal; color: #c7d5ce; }
+.radar-split-time em.is-nowcast { color: #d9ccff; }
+.radar-split-time input { width: 100%; accent-color: #e7f36d; margin: 0; }
+.radar-split-ticks { display: flex; justify-content: space-between; font-size: 9px; color: #acbeb4; }
+.radar-split-ticks i { font-style: normal; }
+@media(max-width:900px) { .radar-split-time { top: 70px; left: 12px; width: calc(100% - 24px); } }

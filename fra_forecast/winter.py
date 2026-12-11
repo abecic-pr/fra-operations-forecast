@@ -32,6 +32,7 @@ SNOW_FIELDS = "temperature_2m,dew_point_2m,precipitation,snowfall,snow_depth,fre
 SNOW_UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "snowfall": "cm",
               "snow_depth": "m", "freezing_level_height": "m"}
 RADAR_DIR = "https://opendata.dwd.de/weather/radar/composite/rv/"
+RY_DIR = "https://opendata.dwd.de/weather/radar/radolan/ry/"
 FRA = (50.0333, 8.5706)  # airport reference point; DWD station 01420 is 4 km west
 RADIUS_KM = 250
 RAIN_MM_H = 0.1  # lowest rate counted as a precipitation cell
@@ -250,10 +251,35 @@ def radar_cells(frames, issued):
         if math.hypot(east, north) <= 120:
             motion = {"to_deg": round(math.degrees(math.atan2(east, north)) % 360), "speed_kmh": round(math.hypot(east, north)),
                       "east_kmh": round(float(east), 1), "north_kmh": round(float(north), 1), "basis": "regional shift between radar analysis and +60 min nowcast"}
-    # Connected precipitation areas (8-neighbour) on the 2 km grid.
-    mask = now >= RAIN_MM_H
-    seen = np.zeros_like(mask)
     cells = []
+    for cell, hull in _components(now, r, fx, fy, scale):
+        if motion:
+            step = (motion["east_kmh"] * scale, motion["north_kmh"] * scale)  # grid km per hour
+            cell["arrival"] = _arrival(hull, step)
+            cell["outline_plus_60min"] = [from_grid(fx + (e + step[0]) * 1000, fy + (n + step[1]) * 1000) for e, n in hull]
+        cells.append(cell)
+    cells.sort(key=lambda c: c["distance_km"])
+    # Every 15 min from the past hour (measured) to +120 min (nowcast), for the map's time slider.
+    timeline = []
+    for minutes in sorted(m for m in frames if m % 15 == 0):
+        found = sorted((cell for cell, _ in _components(pool(frames[minutes]), r, fx, fy, scale)), key=lambda c: c["distance_km"])
+        timeline.append({"minutes": minutes, "valid_time": iso(issued + timedelta(minutes=minutes)),
+                         "kind": "measured" if minutes <= 0 else "nowcast", "cell_count": len(found),
+                         "cells": [{"outline": [(round(la, 3), round(lo, 3)) for la, lo in c["outline"]], "max_mm_h": c["max_mm_h"],
+                                    "area_km2": c["area_km2"], "distance_km": c["distance_km"]} for c in found[:30]]})
+    nowcast = []
+    for minutes in sorted(m for m in frames if m >= 0):
+        near = frames[minutes][row0 - 5:row0 + 6, col0 - 5:col0 + 6]
+        nowcast.append({"valid_time": iso(issued + timedelta(minutes=minutes)), "lead_minutes": minutes,
+                        "max_mm_h_within_5km": round(float(near.max()), 2), "mean_mm_h_within_5km": round(float(near.mean()), 3)})
+    return {"cells": cells[:25], "cell_count": len(cells), "motion": motion, "airport_nowcast": nowcast, "timeline": timeline}
+
+
+def _components(grid, r, fx, fy, scale):
+    """Connected precipitation areas (8-neighbour) on the 2 km grid, with their hull in grid km from FRA."""
+    import numpy as np
+    mask = grid >= RAIN_MM_H
+    seen = np.zeros_like(mask)
     for i, j in zip(*np.nonzero(mask)):
         if seen[i, j]:
             continue
@@ -269,30 +295,17 @@ def radar_cells(frames, issued):
                         stack.append((ny, nx))
         if len(members) < 8:
             continue
-        values = np.array([now[y, x] for y, x in members])
-        # km offsets from the airport (east, north), cell centres on the 2 km grid
-        km = [((x * 2 + 1) - r, r - (y * 2 + 1)) for y, x in members]
+        values = np.array([grid[y, x] for y, x in members])
+        km = [((x * 2 + 1) - r, r - (y * 2 + 1)) for y, x in members]  # grid km east/north of FRA
         hull = _hull([(round(e), round(n)) for e, n in km] + [(round(e) + s1, round(n) + s2) for e, n in km for s1, s2 in ((1, 1), (-1, -1))])
         ce = sum(e for e, _ in km) / len(km)
         cn = sum(n for _, n in km) / len(km)
-        distance = math.hypot(ce, cn) / scale
         cell = {"area_km2": round(len(members) * 4 / scale ** 2), "max_mm_h": round(float(values.max()), 2), "mean_mm_h": round(float(values.mean()), 2),
-                "distance_km": round(distance), "bearing_deg": round(math.degrees(math.atan2(ce, cn)) % 360),
+                "distance_km": round(math.hypot(ce, cn) / scale), "bearing_deg": round(math.degrees(math.atan2(ce, cn)) % 360),
                 "centroid": from_grid(fx + ce * 1000, fy + cn * 1000),
                 "outline": [from_grid(fx + e * 1000, fy + n * 1000) for e, n in hull], "over_airport": _inside((0, 0), hull)}
         cell["direction_from_airport"] = _compass(cell["bearing_deg"])
-        if motion:
-            step = (motion["east_kmh"] * scale, motion["north_kmh"] * scale)  # grid km per hour
-            cell["arrival"] = _arrival(hull, step)
-            cell["outline_plus_60min"] = [from_grid(fx + (e + step[0]) * 1000, fy + (n + step[1]) * 1000) for e, n in hull]
-        cells.append(cell)
-    cells.sort(key=lambda c: c["distance_km"])
-    nowcast = []
-    for minutes in sorted(frames):
-        near = frames[minutes][row0 - 5:row0 + 6, col0 - 5:col0 + 6]
-        nowcast.append({"valid_time": iso(issued + timedelta(minutes=minutes)), "lead_minutes": minutes,
-                        "max_mm_h_within_5km": round(float(near.max()), 2), "mean_mm_h_within_5km": round(float(near.mean()), 3)})
-    return {"cells": cells[:25], "cell_count": len(cells), "motion": motion, "airport_nowcast": nowcast}
+        yield cell, hull
 
 
 def _arrival(hull, step):
@@ -305,6 +318,34 @@ def _arrival(hull, step):
     return None
 
 
+def read_rate(body):
+    """One RADOLAN RY composite (ODIM HDF5, quantity RATE in mm/h) on the same 1 km grid as RV."""
+    import h5py
+    import numpy as np
+    with h5py.File(io.BytesIO(body), "r") as h5:
+        what = h5["dataset1/data1/what"].attrs
+        if what["quantity"].decode() != "RATE" or h5["where"].attrs["xsize"] != 1100:
+            raise ValueError("Unexpected RY radar product")
+        raw = h5["dataset1/data1/data"][()].astype("float64")
+        rate = raw * what["gain"] + what["offset"]
+        rate[(raw == what["nodata"]) | (raw == what["undetect"])] = 0
+        return np.clip(rate, 0, None)
+
+
+def past_frames(client, issued, minutes=(60, 45, 30, 15)):
+    """Measured precipitation for the past hour (RY, about 85 kB each); missing files are skipped."""
+    frames = {}
+    for back in minutes:
+        at = issued - timedelta(minutes=back)
+        url = RY_DIR + f"raa01-ry_10000-{at:%y%m%d%H%M}-dwd---bin.hdf5"
+        try:
+            body, _ = client.get("dwd_radar_ry", url, immutable=True, store=False)
+            frames[-back] = read_rate(body)
+        except (OSError, ValueError, KeyError):
+            continue
+    return frames
+
+
 def latest_radar(client):
     listing, _ = client.get("dwd_radar_rv_listing", RADAR_DIR, store=False)
     names = sorted(set(re.findall(r'href="(composite_rv_\d{8}_\d{4}\.tar)"', listing.decode("utf-8", "replace"))))
@@ -312,7 +353,8 @@ def latest_radar(client):
         raise ValueError("No RV radar composite listed")
     body, meta = client.get("dwd_radar_rv", RADAR_DIR + names[-1], store=False)
     frames, issued = read_radar(body)
-    return {"status": "ok", "product": "DWD RADVOR RV composite (5 min precipitation, nowcast to +120 min)",
+    frames.update(past_frames(client, issued))
+    return {"status": "ok", "product": "DWD RADVOR RV composite (nowcast to +120 min) and RADOLAN RY (measured, past hour)",
             "url": meta["url"], "sha256": meta["sha256"], "fetched_at": meta["fetched_at"], "data_time": iso(issued),
             "type_basis": "radar has no precipitation type; cells inherit the airport forecast wet-bulb type",
             **radar_cells(frames, issued)}
@@ -345,8 +387,9 @@ def build(now, snow_rows, radar):
     first_type = next((h["precip_type"] for h in hours if h["precip_type"]), None) or (precip_type(hours[0]) if hours else None)
     if radar and radar.get("cells") is not None:
         wet = hours[0].get("wet_bulb_c") if hours else None
-        for cell in radar["cells"]:
-            cell["precip_type"] = ("snow" if wet <= 0.5 else "mixed" if wet <= 1.5 else "rain") if wet is not None else "unknown"
+        kind = ("snow" if wet <= 0.5 else "mixed" if wet <= 1.5 else "rain") if wet is not None else "unknown"
+        for cell in radar["cells"] + [c for frame in radar.get("timeline", []) for c in frame["cells"]]:
+            cell["precip_type"] = kind
     return {"schema_version": "winter-0.1", "airport_icao": "EDDF", "generated_at": iso(now),
             "status": "provisional_rule_baseline", "method": "hand_written_rules_on_icon_forecast_plus_radar_nowcast",
             "ruleset": RULESET, "probability_status": "unavailable_no_ensemble_and_no_fraport_labels",
@@ -378,7 +421,7 @@ def refresh_winter(root, client, now=None, progress=print):
     result = build(now, snow, radar)
     result["source_errors"] = errors
     root = Path(root)
-    write_json(root / "winter.json", result)
+    write_json(root / "winter.json", result, compact=True)  # radar outlines make the indented file large
     if snow:
         # Model inputs for later training; append-only, no labels.
         features = {"issued_at": iso(now), "radar_data_time": radar.get("data_time"), "radar_motion": radar.get("motion"),

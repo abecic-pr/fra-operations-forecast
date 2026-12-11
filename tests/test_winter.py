@@ -74,6 +74,9 @@ class Radar(unittest.TestCase):
         motion = result["motion"]
         self.assertAlmostEqual(motion["to_deg"], 90, delta=10)
         self.assertAlmostEqual(motion["speed_kmh"], 28, delta=6)
+        self.assertEqual([f["minutes"] for f in result["timeline"]], [0, 60, 120])
+        self.assertEqual(result["timeline"][1]["kind"], "nowcast")
+        self.assertEqual(result["timeline"][1]["cell_count"], 1)
         cell = result["cells"][0]
         self.assertEqual(cell["direction_from_airport"], "W")
         self.assertEqual(cell["arrival"]["basis"], "linear_extrapolation_beyond_nowcast")

@@ -6,8 +6,9 @@ import { formatUtc, type WindFrame } from './data/wind';
 type LatLon = [number, number];
 export type WinterHour = { valid_time: string; level: 'none' | 'leicht' | 'mittel' | 'schwer' | 'unknown'; reason_codes: string[]; precip_type: string | null; temperature_c: number | null; wet_bulb_c: number | null; snowfall_cm: number | null; precipitation_mm: number | null; radar_nowcast_mm_h: number | null };
 export type RadarCell = { area_km2: number; max_mm_h: number; distance_km: number; direction_from_airport: string; centroid: LatLon; outline: LatLon[]; outline_plus_60min?: LatLon[]; precip_type?: string; arrival?: { minutes: number; basis: string } | null; over_airport: boolean };
+export type RadarFrame = { minutes: number; valid_time: string; kind: 'measured' | 'nowcast'; cell_count: number; cells: { outline: LatLon[]; max_mm_h: number; area_km2: number; distance_km: number; precip_type?: string }[] };
 export type WinterData = { schema_version: string; generated_at: string; status: string; order: { status: string; level: string | null; event_start: string | null; order_by: string | null; hours_left: number | null }; hours: WinterHour[];
-  radar: { status: string; data_time?: string; error?: string; motion?: { to_deg: number; speed_kmh: number; east_kmh: number; north_kmh: number } | null; cells?: RadarCell[]; cell_count?: number; airport_nowcast?: { lead_minutes: number; max_mm_h_within_5km: number }[] } };
+  radar: { status: string; data_time?: string; error?: string; motion?: { to_deg: number; speed_kmh: number; east_kmh: number; north_kmh: number } | null; cells?: RadarCell[]; cell_count?: number; timeline?: RadarFrame[]; airport_nowcast?: { lead_minutes: number; max_mm_h_within_5km: number }[] } };
 
 const AIRPORT = L.latLng(50.0259, 8.5213);
 const TYPE_COLOR: Record<string, string> = { snow: '#9fb6ff', mixed: '#d98ad6', freezing: '#f08a4b', rain: '#5cc2a0', unknown: '#c7d5ce' };
@@ -58,6 +59,17 @@ function drawCells(map: L.Map, data: WinterData) {
       L.polyline([[lat, lon], end], { pane: 'snow', color: '#ffffff', weight: 2, opacity: .85, interactive: false }).addTo(group);
       L.circleMarker(end, { pane: 'snow', radius: 2.5, color: '#ffffff', fillColor: '#ffffff', fillOpacity: 1, weight: 0, interactive: false }).addTo(group);
     }
+  }
+  return () => { group.remove(); };
+}
+
+/** One radar time step: measured frames solid, nowcast frames with a dashed white edge. */
+function drawFrame(map: L.Map, frame: RadarFrame) {
+  if (!map.getPane('snow')) { const pane = map.createPane('snow'); pane.style.zIndex = '455'; pane.style.pointerEvents = 'none'; }
+  const group = L.layerGroup().addTo(map), nowcast = frame.kind === 'nowcast';
+  for (const cell of frame.cells) {
+    const color = TYPE_COLOR[cell.precip_type ?? 'unknown'] ?? TYPE_COLOR.unknown;
+    L.polygon(cell.outline, { pane: 'snow', color: nowcast ? '#ffffff' : color, weight: 1, opacity: nowcast ? .7 : .9, dashArray: nowcast ? '4 4' : undefined, fillColor: color, fillOpacity: .2 + .4 * Math.min(1, cell.max_mm_h / 3), interactive: false }).addTo(group);
   }
   return () => { group.remove(); };
 }
@@ -125,12 +137,25 @@ export function RadarSplit({ data, error, onClose }: { data: WinterData | null; 
     setMap(instance);
     return () => { resize.disconnect(); instance.remove(); setMap(null); };
   }, []);
+  const steps = data?.radar.timeline?.length ? data.radar.timeline : null;
+  const [minutes, setMinutes] = useState(0), [playing, setPlaying] = useState(false);
+  const selected = steps?.find(f => f.minutes === minutes) ?? null;
   useEffect(() => {
     if (!map || !data?.radar.cells) return;
     const { y } = map.getSize();
-    if (data.radar.cells.length) map.fitBounds(regionBounds(data), { paddingTopLeft: [20, Math.min(150, y * .16)], paddingBottomRight: [20, Math.min(190, y * .4)], maxZoom: 10, animate: false });
-    return drawCells(map, data);
+    if (data.radar.cells.length) map.fitBounds(regionBounds(data), { paddingTopLeft: [20, Math.min(170, y * .2)], paddingBottomRight: [20, Math.min(190, y * .4)], maxZoom: 10, animate: false });
   }, [map, data]);
+  useEffect(() => {
+    if (!map || !data?.radar.cells) return;
+    // "Now" keeps the motion arrows and +60 min outlines; other steps show that radar frame.
+    return minutes === 0 || !selected ? drawCells(map, data) : drawFrame(map, selected);
+  }, [map, data, minutes, selected]);
+  useEffect(() => {
+    if (!playing || !steps) return;
+    const timer = window.setInterval(() => setMinutes(current => { const index = steps.findIndex(f => f.minutes === current); return steps[(index + 1) % steps.length].minutes; }), 900);
+    return () => window.clearInterval(timer);
+  }, [playing, steps]);
+  const move = (delta: number) => { if (!steps) return; setPlaying(false); const index = steps.findIndex(f => f.minutes === minutes); setMinutes(steps[Math.min(steps.length - 1, Math.max(0, index + delta))].minutes); };
   const radar = data?.radar;
   const cells = (radar?.cells ?? []).slice().sort((a, b) => (a.arrival?.minutes ?? 1e9) - (b.arrival?.minutes ?? 1e9) || a.distance_km - b.distance_km).slice(0, 3);
   return <section className="radar-split" aria-label="Snow radar region">
@@ -142,8 +167,16 @@ export function RadarSplit({ data, error, onClose }: { data: WinterData | null; 
       <span className="radar-split-meta">{radar?.status === 'ok' ? `DWD radar ${formatUtc(radar.data_time!)} UTC · ${radar.cell_count} cells${radar.motion ? ` · to ${radar.motion.to_deg}° at ${radar.motion.speed_kmh} km/h` : ''}` : error ?? (data ? `Radar unavailable${radar?.error ? `: ${radar.error}` : ''}` : 'Loading radar…')}</span>
       <button aria-label="Close split view" onClick={onClose}>✕</button>
     </header>
+    {steps && <div className="glass radar-split-time">
+      <button aria-label={playing ? 'Pause radar animation' : 'Play radar animation'} onClick={() => setPlaying(!playing)}>{playing ? '❚❚' : '▶'}</button>
+      <button aria-label="15 minutes back" onClick={() => move(-1)}>‹</button>
+      <label><span><strong>{selected ? `${formatUtc(selected.valid_time)} UTC` : '—'}</strong><em className={selected?.kind === 'nowcast' ? 'is-nowcast' : ''}>{minutes === 0 ? 'Radar · now' : selected?.kind === 'nowcast' ? `Nowcast · +${minutes} min` : `Measured · ${minutes} min`}</em></span>
+        <input type="range" aria-label="Radar time" min={steps[0].minutes} max={steps[steps.length - 1].minutes} step={15} value={minutes} onChange={e => { setPlaying(false); setMinutes(Number(e.target.value)); }}/>
+        <span aria-hidden="true" className="radar-split-ticks"><i>{steps[0].minutes} min</i><i>Now</i><i>+{steps[steps.length - 1].minutes} min</i></span></label>
+      <button aria-label="15 minutes forward" onClick={() => move(1)}>›</button>
+    </div>}
     <div className="glass radar-split-sheet">
-      <div className="snow-types">{['snow', 'mixed', 'freezing', 'rain'].map(t => <span key={t}><i style={{ background: TYPE_COLOR[t] }} />{TYPE_LABEL[t]}</span>)}<span><i className="radar-dash" />+60 min</span><span><i style={{ background: '#e7f36d', borderRadius: '50%' }} />FRA</span></div>
+      <div className="snow-types">{['snow', 'mixed', 'freezing', 'rain'].map(t => <span key={t}><i style={{ background: TYPE_COLOR[t] }} />{TYPE_LABEL[t]}</span>)}<span><i className="radar-dash" />Nowcast / +60 min</span><span><i style={{ background: '#e7f36d', borderRadius: '50%' }} />FRA</span></div>
       {cells.length ? <div className="radar-split-cells" role="list">{cells.map((c, i) => <div role="listitem" key={i}>
         <span className="radar-dot" style={{ background: TYPE_COLOR[c.precip_type ?? 'unknown'] }} />
         <span><strong>{c.over_airport ? 'Over the airport' : `${c.distance_km} km ${c.direction_from_airport}`}</strong>
