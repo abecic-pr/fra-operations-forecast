@@ -42,28 +42,33 @@ export function winterHour(data: WinterData | null, validTime: string) {
   return Math.abs(Date.parse(best.valid_time) - at) <= 45 * 60_000 ? best : null;
 }
 
-/** Radar cells and nowcast motion on the map, above the wind overlay, plus a label at the airport. */
-export default function SnowLayer({ map, data, frame, enabled }: { map: L.Map | null; data: WinterData | null; frame: WindFrame; enabled: boolean }) {
+/** Draws radar cells, their +60 min outline and the motion arrow into a pane above the wind overlay. */
+function drawCells(map: L.Map, data: WinterData) {
+  if (!map.getPane('snow')) { const pane = map.createPane('snow'); pane.style.zIndex = '455'; pane.style.pointerEvents = 'none'; }
+  const group = L.layerGroup().addTo(map);
+  const motion = data.radar.motion;
+  for (const cell of data.radar.cells ?? []) {
+    const color = TYPE_COLOR[cell.precip_type ?? 'unknown'] ?? TYPE_COLOR.unknown;
+    const strength = Math.min(1, cell.max_mm_h / 3);
+    L.polygon(cell.outline, { pane: 'snow', color, weight: 1, opacity: .9, fillColor: color, fillOpacity: .22 + .4 * strength, interactive: false }).addTo(group);
+    if (cell.outline_plus_60min) L.polygon(cell.outline_plus_60min, { pane: 'snow', color: '#ffffff', weight: 1, opacity: .55, dashArray: '4 5', fill: false, interactive: false }).addTo(group);
+    if (motion && cell.area_km2 >= 40) {
+      const [lat, lon] = cell.centroid;
+      const end = L.latLng(lat + motion.north_kmh / 111.32, lon + motion.east_kmh / (111.32 * Math.cos(lat * Math.PI / 180)));
+      L.polyline([[lat, lon], end], { pane: 'snow', color: '#ffffff', weight: 2, opacity: .85, interactive: false }).addTo(group);
+      L.circleMarker(end, { pane: 'snow', radius: 2.5, color: '#ffffff', fillColor: '#ffffff', fillOpacity: 1, weight: 0, interactive: false }).addTo(group);
+    }
+  }
+  return () => { group.remove(); };
+}
+
+/** Airport label with the winter-service level for the selected hour; cells optional (the split view shows them). */
+export default function SnowLayer({ map, data, frame, enabled, cells = true }: { map: L.Map | null; data: WinterData | null; frame: WindFrame; enabled: boolean; cells?: boolean }) {
   const card = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!map || !enabled || !data?.radar.cells) return;
-    if (!map.getPane('snow')) { const pane = map.createPane('snow'); pane.style.zIndex = '455'; pane.style.pointerEvents = 'none'; }
-    const group = L.layerGroup().addTo(map);
-    const motion = data.radar.motion;
-    for (const cell of data.radar.cells) {
-      const color = TYPE_COLOR[cell.precip_type ?? 'unknown'] ?? TYPE_COLOR.unknown;
-      const strength = Math.min(1, cell.max_mm_h / 3);
-      L.polygon(cell.outline, { pane: 'snow', color, weight: 1, opacity: .9, fillColor: color, fillOpacity: .22 + .4 * strength, interactive: false }).addTo(group);
-      if (cell.outline_plus_60min) L.polygon(cell.outline_plus_60min, { pane: 'snow', color: '#ffffff', weight: 1, opacity: .55, dashArray: '4 5', fill: false, interactive: false }).addTo(group);
-      if (motion && cell.area_km2 >= 40) {
-        const [lat, lon] = cell.centroid;
-        const end = L.latLng(lat + motion.north_kmh / 111.32, lon + motion.east_kmh / (111.32 * Math.cos(lat * Math.PI / 180)));
-        L.polyline([[lat, lon], end], { pane: 'snow', color: '#ffffff', weight: 2, opacity: .85, interactive: false }).addTo(group);
-        L.circleMarker(end, { pane: 'snow', radius: 2.5, color: '#ffffff', fillColor: '#ffffff', fillOpacity: 1, weight: 0, interactive: false }).addTo(group);
-      }
-    }
-    return () => { group.remove(); };
-  }, [map, enabled, data]);
+    if (!map || !enabled || !cells || !data?.radar.cells) return;
+    return drawCells(map, data);
+  }, [map, enabled, data, cells]);
   useEffect(() => {
     if (!map || !enabled) return;
     const element = document.createElement('div');
@@ -86,30 +91,66 @@ export default function SnowLayer({ map, data, frame, enabled }: { map: L.Map | 
   return null;
 }
 
-export function SnowLegend({ map, data, error, frame }: { map: L.Map | null; data: WinterData | null; error: string | null; frame: WindFrame }) {
-  const radar = data?.radar, hour = winterHour(data, frame.validTime);
-  const nearest = radar?.cells?.[0];
-  const arriving = radar?.cells?.filter(c => c.arrival).sort((a, b) => a.arrival!.minutes - b.arrival!.minutes)[0];
+export function SnowLegend({ data, error, frame }: { data: WinterData | null; error: string | null; frame: WindFrame }) {
+  const radar = data?.radar, hour = winterHour(data, frame.validTime), order = data?.order;
   const nowcast = radar?.airport_nowcast?.length ? Math.max(...radar.airport_nowcast.map(p => p.max_mm_h_within_5km)) : null;
-  const showRegion = () => {
-    if (!map || !radar?.cells?.length) return;
-    const points = radar.cells.filter(c => c.distance_km <= 160).flatMap(c => c.outline);
-    map.fitBounds(L.latLngBounds([...points, [AIRPORT.lat, AIRPORT.lng]]).pad(.08), { paddingBottomRight: [Math.min(540, map.getSize().x * .4), 40], maxZoom: 10 });
-  };
-  const order = data?.order;
-  return <section className="glass snow-legend" aria-label="Snow radar and winter service">
-    <div className="snow-legend-heading"><span aria-hidden="true" className="snow-glyph">❄</span><strong>Snow radar & winter service</strong><span className="wind-mode">Provisional</span></div>
+  return <section className="glass snow-legend" aria-label="Winter service at the airport">
+    <div className="snow-legend-heading"><span aria-hidden="true" className="snow-glyph">❄</span><strong>Winter service</strong><span className="wind-mode">Rule baseline</span></div>
     {error && <p className="snow-error">{error}</p>}
     {data && <>
-      <div className="snow-types">{['snow', 'mixed', 'freezing', 'rain'].map(t => <span key={t}><i style={{ background: TYPE_COLOR[t] }} />{TYPE_LABEL[t]}</span>)}</div>
-      <p>{radar?.status === 'ok' ? `DWD radar ${formatUtc(radar.data_time!)} UTC · ${radar.cell_count} cells${radar.motion ? ` · moving to ${radar.motion.to_deg}° at ${radar.motion.speed_kmh} km/h` : ''}` : `Radar unavailable${radar?.error ? `: ${radar.error}` : ''}`}</p>
-      {nearest && <p>Nearest cell: {nearest.over_airport ? 'over the airport' : `${nearest.distance_km} km ${nearest.direction_from_airport}`}, max {nearest.max_mm_h.toFixed(1)} mm/h</p>}
-      {radar?.status === 'ok' && <p>{arriving?.arrival ? `Next cell over FRA: in ~${arriving.arrival.minutes} min${arriving.arrival.basis === 'radar_nowcast' ? ' (nowcast)' : ' (extrapolated)'}` : 'No cell heading for FRA'}</p>}
-      {nowcast !== null && <p>Nowcast at airport, next 2 h: {nowcast < .1 ? 'dry' : `up to ${nowcast.toFixed(1)} mm/h`}</p>}
-      <p>{hour ? `${formatUtc(hour.valid_time)} UTC: ${levelLabel(hour.level)}` : 'No winter hour selected'}{order?.status === 'order_by' ? ` · Order ${levelLabel(order.level ?? '').toLowerCase()} by ${dayTime(order.order_by!)} UTC` : order?.status === 'too_late' ? ' · Event within 8 h' : order?.status === 'no_order_needed' ? ' · No order needed' : ''}</p>
-      {radar?.cells?.length ? <button className="snow-region" onClick={showRegion}>Show radar region</button> : null}
-      <small>Rule baseline, no probability yet. Cell type uses the airport wet-bulb forecast. Dashed: +60 min.</small>
+      <p className="snow-level"><i style={{ background: LEVEL_COLOR[hour?.level ?? 'unknown'] }} />{hour ? `${levelLabel(hour.level)} · ${formatUtc(hour.valid_time)} UTC` : 'No winter hour selected'}</p>
+      <p>{order?.status === 'order_by' ? `Order ${levelLabel(order.level ?? '').toLowerCase()} by ${dayTime(order.order_by!)} UTC` : order?.status === 'too_late' ? `${levelLabel(order.level ?? '')} event within 8 h` : order?.status === 'no_order_needed' ? 'No order needed in 48 h' : 'Order status unknown'}</p>
+      {nowcast !== null && <p>Radar nowcast at airport, next 2 h: {nowcast < .1 ? 'dry' : `up to ${nowcast.toFixed(1)} mm/h`}</p>}
+      <small>No probability yet: placeholder rules until Fraport's level definitions and records are connected.</small>
     </>}
     {!data && !error && <p>Loading winter data…</p>}
+  </section>;
+}
+
+const regionBounds = (data: WinterData) => {
+  const points: LatLon[] = (data.radar.cells ?? []).filter(c => c.distance_km <= 160).flatMap(c => c.outline);
+  return L.latLngBounds([...points, [AIRPORT.lat, AIRPORT.lng]]).pad(.08);
+};
+
+/** Right half of the split screen: a second map with the radar cells around Frankfurt. */
+export function RadarSplit({ data, error, onClose }: { data: WinterData | null; error: string | null; onClose: () => void }) {
+  const container = useRef<HTMLDivElement>(null);
+  const [map, setMap] = useState<L.Map | null>(null);
+  useEffect(() => {
+    if (!container.current) return;
+    const instance = L.map(container.current, { zoomControl: false, attributionControl: false, zoomSnap: .25 }).setView(AIRPORT, 8);
+    L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 13 }).addTo(instance);
+    L.circleMarker(AIRPORT, { radius: 7, color: '#10201d', weight: 2, fillColor: '#e7f36d', fillOpacity: 1 }).bindTooltip('FRA', { permanent: true, direction: 'right', className: 'radar-fra-label' }).addTo(instance);
+    const resize = new ResizeObserver(() => instance.invalidateSize()); resize.observe(container.current);
+    setMap(instance);
+    return () => { resize.disconnect(); instance.remove(); setMap(null); };
+  }, []);
+  useEffect(() => {
+    if (!map || !data?.radar.cells) return;
+    const { y } = map.getSize();
+    if (data.radar.cells.length) map.fitBounds(regionBounds(data), { paddingTopLeft: [20, Math.min(150, y * .16)], paddingBottomRight: [20, Math.min(190, y * .4)], maxZoom: 10, animate: false });
+    return drawCells(map, data);
+  }, [map, data]);
+  const radar = data?.radar;
+  const cells = (radar?.cells ?? []).slice().sort((a, b) => (a.arrival?.minutes ?? 1e9) - (b.arrival?.minutes ?? 1e9) || a.distance_km - b.distance_km).slice(0, 3);
+  return <section className="radar-split" aria-label="Snow radar region">
+    <div ref={container} className="radar-split-map" aria-label="Regional radar map around Frankfurt"/>
+    <header className="glass radar-split-header">
+      <span aria-hidden="true" className="snow-glyph">❄</span>
+      <h2>Snow cells · region</h2>
+      <span className="radar-split-chip">Provisional</span>
+      <span className="radar-split-meta">{radar?.status === 'ok' ? `DWD radar ${formatUtc(radar.data_time!)} UTC · ${radar.cell_count} cells${radar.motion ? ` · to ${radar.motion.to_deg}° at ${radar.motion.speed_kmh} km/h` : ''}` : error ?? (data ? `Radar unavailable${radar?.error ? `: ${radar.error}` : ''}` : 'Loading radar…')}</span>
+      <button aria-label="Close split view" onClick={onClose}>✕</button>
+    </header>
+    <div className="glass radar-split-sheet">
+      <div className="snow-types">{['snow', 'mixed', 'freezing', 'rain'].map(t => <span key={t}><i style={{ background: TYPE_COLOR[t] }} />{TYPE_LABEL[t]}</span>)}<span><i className="radar-dash" />+60 min</span><span><i style={{ background: '#e7f36d', borderRadius: '50%' }} />FRA</span></div>
+      {cells.length ? <div className="radar-split-cells" role="list">{cells.map((c, i) => <div role="listitem" key={i}>
+        <span className="radar-dot" style={{ background: TYPE_COLOR[c.precip_type ?? 'unknown'] }} />
+        <span><strong>{c.over_airport ? 'Over the airport' : `${c.distance_km} km ${c.direction_from_airport}`}</strong>
+          <em>{typeLabel(c.precip_type)} · max {c.max_mm_h.toFixed(1)} mm/h · {c.area_km2} km²</em>
+          <b>{c.arrival ? `Reaches FRA in ~${c.arrival.minutes} min${c.arrival.basis === 'radar_nowcast' ? '' : ' (extrapolated)'}` : 'Not heading for FRA'}</b></span>
+      </div>)}</div> : <p>{radar?.status === 'ok' ? 'No precipitation cells within 250 km.' : ''}</p>}
+      <small>Cell type uses the airport wet-bulb forecast. One regional motion vector from the DWD nowcast; beyond 120 min is extrapolation.</small>
+    </div>
   </section>;
 }

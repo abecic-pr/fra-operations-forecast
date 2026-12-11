@@ -18,10 +18,11 @@ Requested by Philipp on 11 December 2026. This is a user-requested extension, no
   - *leicht*: light snow or sleet, precipitation at or below 0.5 °C, frost or ice risk (T ≤ 0 °C and dew-point spread ≤ 1 K), lying snow, or radar nowcast precipitation with a wet-bulb temperature ≤ 1.5 °C.
   - Missing data gives `unknown`, never `none`.
 - **Ordering:** order by = the first hour at or above *mittel*, minus 8 h. The status is `order_by`, `too_late`, `no_order_needed` or `unknown`.
-- **Map:** the snowflake button, or "Snow radar & winter service" under Map layers.
-  - It draws the radar cells, their +60 min outlines and motion arrows above the wind overlay, so wind and snow are visible together.
-  - A label at the airport shows the level for the selected hour, next to the wind-speed label.
-  - A legend shows the radar time, the nearest cell, the next cell over FRA and the order status, and has a button to zoom out to the radar region.
+- **Map, split screen:** the snowflake button, or "Snow radar & winter service" under Map layers, opens a split screen. The design was agreed in the canvas first.
+  - The left half keeps the airport map with the wind overlay. A label at the airport shows the winter-service level for the selected hour, next to the wind-speed label. A legend shows the level, the order status and the radar nowcast at the airport.
+  - The right half is a second map of the region. It shows the radar cells, their +60 min outlines and motion arrows, and FRA. It has a header with the radar time, the cell count and the motion, plus ✕ to close.
+  - A sheet at the bottom lists the three most relevant cells, sorted by arrival at FRA and then by distance.
+  - On screens up to 900 px wide, the two halves are stacked.
 - **Model inputs:** every refresh appends the hourly inputs and radar features to `winter/features.jsonl`. This is a training-ready input log. It contains no labels.
 
 ## Not implemented / open

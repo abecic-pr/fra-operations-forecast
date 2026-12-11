@@ -715,3 +715,40 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .snow-card strong { font-size:17px; font-weight:650; }
 .snow-card em { font-style:normal; color:#c7d5ce; font-size:10.5px; }
 @media(max-width:900px) { .snow-legend { bottom:auto; right:18px; left:auto; top:176px; width:220px; padding:12px 14px; } }
+
+/* Split screen: airport map on the left, regional snow radar on the right. */
+.map-experience.is-split .map-canvas { right: 50%; }
+.map-experience.is-split .map-inspector { display: none; }
+.radar-split { position: absolute; top: 0; right: 0; bottom: 0; width: 50%; z-index: 5; background: #1d2a27; box-shadow: -12px 0 40px #0718144d; border-left: 3px solid #e7f36d66; }
+.radar-split-map { position: absolute; inset: 0; background: #1d2a27; }
+.radar-split-map .leaflet-tile-pane { filter: saturate(.55) brightness(.72); }
+.radar-split-header { position: absolute; top: 24px; left: 20px; right: 24px; z-index: 700; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 16px; border-radius: 18px; }
+.radar-split-header h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
+.radar-split-chip { font-size: 9px; color: #efe1af; border: 1px solid #ffffff35; border-radius: 999px; padding: 3px 8px; }
+.radar-split-meta { flex: 1; text-align: right; font-size: 11px; color: #d6e0db; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.radar-split-header button { width: 34px; height: 34px; flex-shrink: 0; border: 0; border-radius: 11px; background: #ffffff14; color: #fff; cursor: pointer; }
+.radar-split-header button:hover { background: #ffffff26; }
+.radar-split-sheet { position: absolute; bottom: 24px; left: 20px; right: 24px; z-index: 700; padding: 14px 16px; border-radius: 18px; display: flex; flex-direction: column; gap: 10px; }
+.radar-split-sheet .snow-types { margin-top: 0; }
+.radar-dash { width: 18px !important; height: 0 !important; border-top: 2px dashed #fff; border-radius: 0 !important; }
+.radar-split-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.radar-split-cells > div { display: flex; gap: 9px; padding: 10px 11px; border-radius: 13px; background: #0000001f; }
+.radar-split-cells > div > span:last-child { display: grid; gap: 3px; min-width: 0; }
+.radar-split-cells strong { font-size: 12px; font-weight: 600; }
+.radar-split-cells em { font-style: normal; font-size: 10px; color: #c7d5ce; line-height: 1.35; }
+.radar-split-cells b { font-size: 10.5px; color: #f1f8ae; font-weight: 600; }
+.radar-dot { width: 10px; height: 10px; margin-top: 3px; border-radius: 50%; flex-shrink: 0; }
+.radar-split-sheet p { margin: 0; font-size: 11px; color: #d6e0db; }
+.radar-split-sheet small { font-size: 9px; color: #bbccc2; line-height: 1.4; }
+.radar-fra-label { background: #233330eb; color: #f1f8ae; border: 1px solid #ffffff38; font-weight: 650; box-shadow: none; }
+.snow-level { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.snow-level i { width: 10px; height: 10px; border-radius: 50%; }
+@media(max-width:900px) {
+  .map-experience.is-split .map-canvas { right: 0; bottom: 50%; }
+  .radar-split { top: 50%; width: auto; left: 0; border-left: 0; border-top: 3px solid #e7f36d66; }
+  .radar-split-cells { grid-template-columns: 1fr; }
+  .radar-split-cells > div:nth-child(n+2) { display: none; }
+  .radar-split-header { top: 12px; left: 12px; right: 12px; } .radar-split-sheet { bottom: 12px; left: 12px; right: 12px; }
+  .radar-split-meta { display: none; }
+  .map-experience.is-split .snow-legend { display: none; }
+}
