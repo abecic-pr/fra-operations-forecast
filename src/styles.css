@@ -694,7 +694,7 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 @media (prefers-reduced-motion: no-preference) { .wind-speed-arrow { transition: transform .4s ease; } }
 
 /* Snow radar & winter service layer: sits above the wind overlay so both can be read together. */
-.snow-legend { position:absolute; z-index:3; bottom:200px; left:26px; width:260px; padding:15px 17px; border-radius:18px; box-sizing:border-box; }
+.snow-legend { position:absolute; z-index:3; bottom:48px; left:298px; width:260px; padding:15px 17px; border-radius:18px; box-sizing:border-box; }
 .snow-legend-heading { display:flex; align-items:center; gap:8px; font-size:12px; }
 .snow-legend-heading strong { font-weight:550; }
 .snow-legend-heading .wind-mode { margin-left:auto; color:#efe1af; font-size:9px; }

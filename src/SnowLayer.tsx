@@ -17,6 +17,8 @@ const TYPE_LABEL: Record<string, string> = { snow: 'Snow', mixed: 'Sleet', freez
 export const levelLabel = (level: string) => LEVEL_LABEL[level] ?? level;
 export const typeLabel = (type: string | null | undefined) => (type ? TYPE_LABEL[type] ?? type : 'Dry');
 
+const dayTime = (time: string) => `${new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', weekday: 'short' }).format(new Date(time))} ${formatUtc(time)}`;
+
 export function useWinter(enabled: boolean, version: string) {
   const [data, setData] = useState<WinterData | null>(null), [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -35,9 +37,9 @@ export function winterHour(data: WinterData | null, validTime: string) {
   if (!data?.hours.length) return null;
   const at = Date.parse(validTime);
   const best = data.hours.reduce((a, b) => Math.abs(Date.parse(b.valid_time) - at) < Math.abs(Date.parse(a.valid_time) - at) ? b : a);
-  // The current observation (hour 0) can be up to ~90 min before the first forecast hour.
-  const limit = best === data.hours[0] && at < Date.parse(best.valid_time) ? 90 : 45;
-  return Math.abs(Date.parse(best.valid_time) - at) <= limit * 60_000 ? best : null;
+  // Hour 0 is the latest measurement, which is always before the first forecast hour: show that hour.
+  if (best === data.hours[0] && at < Date.parse(best.valid_time)) return best;
+  return Math.abs(Date.parse(best.valid_time) - at) <= 45 * 60_000 ? best : null;
 }
 
 /** Radar cells and nowcast motion on the map, above the wind overlay, plus a label at the airport. */
@@ -104,7 +106,7 @@ export function SnowLegend({ map, data, error, frame }: { map: L.Map | null; dat
       {nearest && <p>Nearest cell: {nearest.over_airport ? 'over the airport' : `${nearest.distance_km} km ${nearest.direction_from_airport}`}, max {nearest.max_mm_h.toFixed(1)} mm/h</p>}
       {radar?.status === 'ok' && <p>{arriving?.arrival ? `Next cell over FRA: in ~${arriving.arrival.minutes} min${arriving.arrival.basis === 'radar_nowcast' ? ' (nowcast)' : ' (extrapolated)'}` : 'No cell heading for FRA'}</p>}
       {nowcast !== null && <p>Nowcast at airport, next 2 h: {nowcast < .1 ? 'dry' : `up to ${nowcast.toFixed(1)} mm/h`}</p>}
-      <p>{hour ? `${formatUtc(hour.valid_time)} UTC: ${levelLabel(hour.level)}` : 'No winter hour selected'}{order?.status === 'order_by' ? ` · Order ${levelLabel(order.level ?? '').toLowerCase()} by ${formatUtc(order.order_by!)} UTC` : order?.status === 'too_late' ? ' · Event within 8 h' : order?.status === 'no_order_needed' ? ' · No order needed' : ''}</p>
+      <p>{hour ? `${formatUtc(hour.valid_time)} UTC: ${levelLabel(hour.level)}` : 'No winter hour selected'}{order?.status === 'order_by' ? ` · Order ${levelLabel(order.level ?? '').toLowerCase()} by ${dayTime(order.order_by!)} UTC` : order?.status === 'too_late' ? ' · Event within 8 h' : order?.status === 'no_order_needed' ? ' · No order needed' : ''}</p>
       {radar?.cells?.length ? <button className="snow-region" onClick={showRegion}>Show radar region</button> : null}
       <small>Rule baseline, no probability yet. Cell type uses the airport wet-bulb forecast. Dashed: +60 min.</small>
     </>}
