@@ -34,7 +34,9 @@ SNOW_UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "
 RADAR_DIR = "https://opendata.dwd.de/weather/radar/composite/rv/"
 RY_DIR = "https://opendata.dwd.de/weather/radar/radolan/ry/"
 FRA = (50.0333, 8.5706)  # airport reference point; DWD station 01420 is 4 km west
-RADIUS_KM = 250
+RADIUS_KM = 250  # no longer a cut-off: cells cover the whole composite
+POOL_KM = 4
+TIMELINE_CELLS = 60
 RAIN_MM_H = 0.1  # lowest rate counted as a precipitation cell
 FREEZING_CODES = {56, 57, 66, 67}
 
@@ -236,9 +238,11 @@ def radar_cells(frames, issued):
     col0, row0 = int((fx + 500) // 1000), int((500 - fy) // 1000)
     phi = math.radians(FRA[0])
     scale = (A * _MC * _t(phi) / _TC) / (A * math.cos(phi) / math.sqrt(1 - (E * math.sin(phi)) ** 2))  # grid km per true km
-    r = RADIUS_KM
-    window = lambda a: a[row0 - r:row0 + r, col0 - r:col0 + r]
-    pool = lambda a: window(a).reshape(r, 2, r, 2).max(axis=(1, 3))  # 2 km cells
+    p = POOL_KM
+    # The whole DWD composite (Germany and its borders), pooled to p km; positions are grid km from FRA.
+    h, w = rows // p, cols // p
+    pool = lambda a: a[:h * p, :w * p].reshape(h, p, w, p).max(axis=(1, 3))
+    origin = (col0, row0)
     now = pool(frames[0])
     # Regional motion from the nowcast itself: the shift that best maps t0 onto t+60 min.
     motion = None
@@ -246,13 +250,13 @@ def radar_cells(frames, issued):
         a, b = np.log1p(now), np.log1p(pool(frames[60]))
         corr = np.fft.irfft2(np.conj(np.fft.rfft2(a - a.mean())) * np.fft.rfft2(b - b.mean()), s=a.shape)
         dy, dx = np.unravel_index(int(np.argmax(corr)), corr.shape)
-        dy, dx = (dy - r if dy > r // 2 else dy), (dx - r if dx > r // 2 else dx)
-        east, north = dx * 2.0 / scale, -dy * 2.0 / scale  # true km per hour
+        dy, dx = (dy - h if dy > h // 2 else dy), (dx - w if dx > w // 2 else dx)
+        east, north = dx * p / scale, -dy * p / scale  # true km per hour
         if math.hypot(east, north) <= 120:
             motion = {"to_deg": round(math.degrees(math.atan2(east, north)) % 360), "speed_kmh": round(math.hypot(east, north)),
                       "east_kmh": round(float(east), 1), "north_kmh": round(float(north), 1), "basis": "regional shift between radar analysis and +60 min nowcast"}
     cells = []
-    for cell, hull in _components(now, r, fx, fy, scale):
+    for cell, hull in _components(now, origin, fx, fy, scale):
         if motion:
             step = (motion["east_kmh"] * scale, motion["north_kmh"] * scale)  # grid km per hour
             cell["arrival"] = _arrival(hull, step)
@@ -262,21 +266,21 @@ def radar_cells(frames, issued):
     # Every 15 min from the past hour (measured) to +120 min (nowcast), for the map's time slider.
     timeline = []
     for minutes in sorted(m for m in frames if m % 15 == 0):
-        found = sorted((cell for cell, _ in _components(pool(frames[minutes]), r, fx, fy, scale)), key=lambda c: c["distance_km"])
+        found = sorted((cell for cell, _ in _components(pool(frames[minutes]), origin, fx, fy, scale)), key=lambda c: -c["area_km2"])
         timeline.append({"minutes": minutes, "valid_time": iso(issued + timedelta(minutes=minutes)),
                          "kind": "measured" if minutes <= 0 else "nowcast", "cell_count": len(found),
                          "cells": [{"outline": [(round(la, 3), round(lo, 3)) for la, lo in c["outline"]], "max_mm_h": c["max_mm_h"],
-                                    "area_km2": c["area_km2"], "distance_km": c["distance_km"]} for c in found[:30]]})
+                                    "area_km2": c["area_km2"], "distance_km": c["distance_km"]} for c in found[:TIMELINE_CELLS]]})
     nowcast = []
     for minutes in sorted(m for m in frames if m >= 0):
         near = frames[minutes][row0 - 5:row0 + 6, col0 - 5:col0 + 6]
         nowcast.append({"valid_time": iso(issued + timedelta(minutes=minutes)), "lead_minutes": minutes,
                         "max_mm_h_within_5km": round(float(near.max()), 2), "mean_mm_h_within_5km": round(float(near.mean()), 3)})
-    return {"cells": cells[:25], "cell_count": len(cells), "motion": motion, "airport_nowcast": nowcast, "timeline": timeline}
+    return {"cells": cells[:150], "cell_count": len(cells), "motion": motion, "airport_nowcast": nowcast, "timeline": timeline}
 
 
-def _components(grid, r, fx, fy, scale):
-    """Connected precipitation areas (8-neighbour) on the 2 km grid, with their hull in grid km from FRA."""
+def _components(grid, origin, fx, fy, scale):
+    """Connected precipitation areas (8-neighbour) on the pooled grid, with their hull in grid km from FRA."""
     import numpy as np
     mask = grid >= RAIN_MM_H
     seen = np.zeros_like(mask)
@@ -290,17 +294,18 @@ def _components(grid, r, fx, fy, scale):
             members.append((y, x))
             for ny in (y - 1, y, y + 1):
                 for nx in (x - 1, x, x + 1):
-                    if 0 <= ny < r and 0 <= nx < r and mask[ny, nx] and not seen[ny, nx]:
+                    if 0 <= ny < grid.shape[0] and 0 <= nx < grid.shape[1] and mask[ny, nx] and not seen[ny, nx]:
                         seen[ny, nx] = True
                         stack.append((ny, nx))
-        if len(members) < 8:
+        if len(members) * POOL_KM ** 2 < 32:
             continue
         values = np.array([grid[y, x] for y, x in members])
-        km = [((x * 2 + 1) - r, r - (y * 2 + 1)) for y, x in members]  # grid km east/north of FRA
-        hull = _hull([(round(e), round(n)) for e, n in km] + [(round(e) + s1, round(n) + s2) for e, n in km for s1, s2 in ((1, 1), (-1, -1))])
+        p, half = POOL_KM, POOL_KM / 2
+        km = [(x * p + half - origin[0], origin[1] - (y * p + half)) for y, x in members]  # grid km east/north of FRA
+        hull = _hull([(round(e + s1), round(n + s2)) for e, n in km for s1, s2 in ((half, half), (-half, -half), (half, -half), (-half, half))])
         ce = sum(e for e, _ in km) / len(km)
         cn = sum(n for _, n in km) / len(km)
-        cell = {"area_km2": round(len(members) * 4 / scale ** 2), "max_mm_h": round(float(values.max()), 2), "mean_mm_h": round(float(values.mean()), 2),
+        cell = {"area_km2": round(len(members) * POOL_KM ** 2 / scale ** 2), "max_mm_h": round(float(values.max()), 2), "mean_mm_h": round(float(values.mean()), 2),
                 "distance_km": round(math.hypot(ce, cn) / scale), "bearing_deg": round(math.degrees(math.atan2(ce, cn)) % 360),
                 "centroid": from_grid(fx + ce * 1000, fy + cn * 1000),
                 "outline": [from_grid(fx + e * 1000, fy + n * 1000) for e, n in hull], "over_airport": _inside((0, 0), hull)}

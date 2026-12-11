@@ -136,3 +136,7 @@ User-requested on 11 December 2026: `/api/winter` (`winter.json`, schema `winter
 UV index, apparent temperature, air quality, soil moisture, solar radiation, multi-month climate averages, and data on passengers, gates, baggage and finances are not a priority for this task. Radar, satellite images, details of all flights and several parallel commercial weather APIs add work before the key problem of actual labels is solved.
 
 If time is limited: **DWD wind + gusts, METAR, archived ICON runs, observed OD and status/use of 18, derived components, 48 hourly predictions, change time and data quality** make up a minimal meaningful set.
+
+## Live aircraft (`/api/aircraft`, schema aircraft-0.1)
+
+`generated_at`, `source` {name, url, licence, fetched_at, status, error?}, `radius_nm`, `board_generated_at`, `aircraft[]` with `hex`, `callsign`, `registration`, `aircraft_type`, `latitude`, `longitude`, `altitude_ft` (null on ground), `on_ground`, `ground_speed_kt`, `track_deg`, `vertical_rate_fpm`, `observed_at`, `board_flight` {id, number, operation, airport, at, time_basis} or null, and `limitations`. Live, cached 10 s, not stored. See docs/airport-traffic.md.

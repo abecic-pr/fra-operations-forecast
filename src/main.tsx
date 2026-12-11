@@ -6,6 +6,7 @@ import AirportMap from './AirportMap';
 import Icon from './Icon';
 import TrafficOverview, {useTraffic} from './Traffic';
 import WeatherBot from './WeatherBot';
+import WinterDashboard from './WinterDashboard';
 import OperationsOverview from './OperationsOverview';
 import StartupScreen from './StartupScreen';
 import { backendWindProvider, airportDirection, formatUtc, frameAt, type WindDataset, type WindProvider } from './data/wind';
@@ -17,7 +18,7 @@ const frankfurtClock=(at:number)=>new Intl.DateTimeFormat('en-GB',{timeZone:'Eur
 function App() {
   const [planningPreview,setPlanningPreview]=useState(false),[exampleAt,setExampleAt]=useState(Date.now()),[selectedWindow,setSelectedWindow]=useState<string|null>(null),[proposals,setProposals]=useState<string[]>([]);
   const [mapFocus,setMapFocus]=useState<'runway18'|'airport'>('runway18');
-  const [mode,setMode]=useState<'dashboard'|'map'>(()=>window.location.hash==='#map'?'map':'dashboard');
+  const [mode,setMode]=useState<'dashboard'|'map'|'winter'>(()=>window.location.hash==='#map'?'map':window.location.hash==='#winter'?'winter':'dashboard');
   const [dataset,setDataset]=useState<WindDataset|null>(null),[error,setError]=useState(false);
   const [now,setNow]=useState(Date.now()),[refreshing,setRefreshing]=useState(false);
   const [hour,setHour]=useState(0),[horizon,setHorizon]=useState(12),[playing,setPlaying]=useState(false);
@@ -41,7 +42,7 @@ function App() {
     }catch{if(!signal?.aborted)setError(true);}finally{if(!signal?.aborted)setRefreshing(false);}
   }
   useEffect(()=>{if(!playing)return;const id=window.setInterval(()=>setHour(previous=>previous+.25>horizon?0:previous+.25),400);return()=>clearInterval(id);},[playing,horizon]);
-  function changeMode(next:'dashboard'|'map'){setMode(next);window.history.replaceState(null,'',`#${next}`);}
+  function changeMode(next:'dashboard'|'map'|'winter'){setMode(next);window.history.replaceState(null,'',`#${next}`);}
   const traffic=useTraffic(now,dataset?airportDirection(dataset,0).direction:null);
   if(!dataset)return <StartupScreen error={error}/>;
   const example=examplePlan(exampleAt),activeDataset=planningPreview?example.dataset:dataset;
@@ -50,8 +51,10 @@ function App() {
   const view={dataset:activeDataset,hour,horizon,playing,onHour:setHour,onHorizon:(value:number)=>{setHorizon(value);setHour(previous=>Math.min(previous,value));},onPlaying:setPlaying,now,connectionError:planningPreview?false:error,refreshing,onRefresh:()=>void refreshSources()};
   const openRunwayMap=()=>{setMapFocus('runway18');changeMode('map');};
   const openAirportMap=()=>{setMapFocus('airport');changeMode('map');};
+  const hero=<header className="dashboard-hero"><h1>Weather<br/>Operations</h1><nav className="segmented mode-switch" aria-label="App mode"><button className={mode==='dashboard'?'is-active':''} aria-pressed={mode==='dashboard'} onClick={()=>changeMode('dashboard')}>Dashboard</button><button aria-pressed="false" onClick={openRunwayMap}>Map view</button><button className={mode==='winter'?'is-active':''} aria-pressed={mode==='winter'} onClick={()=>changeMode('winter')}>Winter service</button></nav><span className="dashboard-location">Frankfurt Airport<span>{frankfurtClock(now)}</span></span></header>;
+  if(mode==='winter')return <main className="dashboard">{hero}<WinterDashboard version={dataset.generatedAt} now={now}/><footer className="dashboard-footer"><span>Winter service · provisional rule baseline, not Fraport's definitions.</span><a href="#map" onClick={e=>{e.preventDefault();changeMode('map');}}>Snow radar on the map →</a><span>Frankfurt · 48-hour outlook</span></footer></main>;
   if(mode==='map')return <AirportMap {...view} planning={planning} traffic={traffic} focus={mapFocus} onFocus={setMapFocus} onBack={()=>changeMode('dashboard')}/>;
-  return <main className="dashboard"><header className="dashboard-hero"><h1>Weather<br/>Operations</h1><nav className="segmented mode-switch" aria-label="App mode"><button className="is-active" aria-pressed="true" onClick={()=>changeMode('dashboard')}>Dashboard</button><button aria-pressed="false" onClick={openRunwayMap}>Map view</button></nav><span className="dashboard-location">Frankfurt Airport<span>{frankfurtClock(now)}</span></span></header><div className="dashboard-context"><h2>Departure outlook · Runway 18</h2><span>{planningPreview?'Example scenario':error?'Connection lost':dataset.mode==='demo'?'Demo weather':'Airport weather'} · {formatUtc(activeDataset.currentObservation?.validTime??activeDataset.generatedAt)} UTC</span></div><OperationsOverview view={view} planning={planning} onOpenMap={openRunwayMap}/><details className="secondary-traffic"><summary><span>Other runways & flights<small>07L/25R · 07C/25C · 07R/25L</small></span><Icon name="chevron" size={19}/></summary><TrafficOverview view={{...view,dataset}} traffic={traffic} onMap={openAirportMap}/></details><WeatherBot selectedTime={frame.validTime} onOpenMap={openRunwayMap}/><button className="map-entry" onClick={openRunwayMap}><span className="map-entry-icon"><Icon name="map" size={28}/></span><span><strong>Explore the wind</strong><small>Runway 18 wind, measured history and departure outlook.</small></span><span className="map-entry-action">Open map<Icon name="arrow" size={18}/></span></button><footer className="dashboard-footer"><span>{dataset.mode==='demo'?'Demo mode · actual data will be connected after integration.':'Airport forecast · not official runway status.'}</span><a href="/how-it-works">How our ML works →</a><span>Frankfurt · 48-hour outlook</span></footer></main>;
+  return <main className="dashboard">{hero}<div className="dashboard-context"><h2>Departure outlook · Runway 18</h2><span>{planningPreview?'Example scenario':error?'Connection lost':dataset.mode==='demo'?'Demo weather':'Airport weather'} · {formatUtc(activeDataset.currentObservation?.validTime??activeDataset.generatedAt)} UTC</span></div><OperationsOverview view={view} planning={planning} onOpenMap={openRunwayMap}/><details className="secondary-traffic"><summary><span>Other runways & flights<small>07L/25R · 07C/25C · 07R/25L</small></span><Icon name="chevron" size={19}/></summary><TrafficOverview view={{...view,dataset}} traffic={traffic} onMap={openAirportMap}/></details><WeatherBot selectedTime={frame.validTime} onOpenMap={openRunwayMap}/><button className="map-entry" onClick={openRunwayMap}><span className="map-entry-icon"><Icon name="map" size={28}/></span><span><strong>Explore the wind</strong><small>Runway 18 wind, measured history and departure outlook.</small></span><span className="map-entry-action">Open map<Icon name="arrow" size={18}/></span></button><footer className="dashboard-footer"><span>{dataset.mode==='demo'?'Demo mode · actual data will be connected after integration.':'Airport forecast · not official runway status.'}</span><a href="/how-it-works">How our ML works →</a><span>Frankfurt · 48-hour outlook</span></footer></main>;
 }
 inject(); // Vercel Web Analytics: anonymous, cookie-free page views (only reports on Vercel)
 createRoot(document.getElementById('root')!).render(<StrictMode><App/></StrictMode>);

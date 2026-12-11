@@ -7,7 +7,7 @@ type LatLon = [number, number];
 export type WinterHour = { valid_time: string; level: 'none' | 'leicht' | 'mittel' | 'schwer' | 'unknown'; reason_codes: string[]; precip_type: string | null; temperature_c: number | null; wet_bulb_c: number | null; snowfall_cm: number | null; precipitation_mm: number | null; radar_nowcast_mm_h: number | null };
 export type RadarCell = { area_km2: number; max_mm_h: number; distance_km: number; direction_from_airport: string; centroid: LatLon; outline: LatLon[]; outline_plus_60min?: LatLon[]; precip_type?: string; arrival?: { minutes: number; basis: string } | null; over_airport: boolean };
 export type RadarFrame = { minutes: number; valid_time: string; kind: 'measured' | 'nowcast'; cell_count: number; cells: { outline: LatLon[]; max_mm_h: number; area_km2: number; distance_km: number; precip_type?: string }[] };
-export type WinterData = { schema_version: string; generated_at: string; status: string; order: { status: string; level: string | null; event_start: string | null; order_by: string | null; hours_left: number | null }; hours: WinterHour[];
+export type WinterData = { schema_version: string; generated_at: string; status: string; ruleset: string; order_lead_hours?: number; order_level?: string; limitations: string[]; order: { status: string; level: string | null; event_start: string | null; order_by: string | null; hours_left: number | null }; hours: WinterHour[];
   radar: { status: string; data_time?: string; error?: string; motion?: { to_deg: number; speed_kmh: number; east_kmh: number; north_kmh: number } | null; cells?: RadarCell[]; cell_count?: number; timeline?: RadarFrame[]; airport_nowcast?: { lead_minutes: number; max_mm_h_within_5km: number }[] } };
 
 const AIRPORT = L.latLng(50.0259, 8.5213);
@@ -53,7 +53,7 @@ function drawCells(map: L.Map, data: WinterData) {
     const strength = Math.min(1, cell.max_mm_h / 3);
     L.polygon(cell.outline, { pane: 'snow', color, weight: 1, opacity: .9, fillColor: color, fillOpacity: .22 + .4 * strength, interactive: false }).addTo(group);
     if (cell.outline_plus_60min) L.polygon(cell.outline_plus_60min, { pane: 'snow', color: '#ffffff', weight: 1, opacity: .55, dashArray: '4 5', fill: false, interactive: false }).addTo(group);
-    if (motion && cell.area_km2 >= 40) {
+    if (motion && cell.area_km2 >= 40 && (cell.area_km2 >= 400 || cell.distance_km <= 120)) {
       const [lat, lon] = cell.centroid;
       const end = L.latLng(lat + motion.north_kmh / 111.32, lon + motion.east_kmh / (111.32 * Math.cos(lat * Math.PI / 180)));
       L.polyline([[lat, lon], end], { pane: 'snow', color: '#ffffff', weight: 2, opacity: .85, interactive: false }).addTo(group);
@@ -119,12 +119,7 @@ export function SnowLegend({ data, error, frame }: { data: WinterData | null; er
   </section>;
 }
 
-const regionBounds = (data: WinterData) => {
-  const points: LatLon[] = (data.radar.cells ?? []).filter(c => c.distance_km <= 160).flatMap(c => c.outline);
-  return L.latLngBounds([...points, [AIRPORT.lat, AIRPORT.lng]]).pad(.08);
-};
-
-/** Right half of the split screen: a second map with the radar cells around Frankfurt. */
+/** Right half of the split screen: a second map of Germany with the DWD radar cells; outside Germany is darkened. */
 export function RadarSplit({ data, error, onClose }: { data: WinterData | null; error: string | null; onClose: () => void }) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
@@ -137,14 +132,31 @@ export function RadarSplit({ data, error, onClose }: { data: WinterData | null; 
     setMap(instance);
     return () => { resize.disconnect(); instance.remove(); setMap(null); };
   }, []);
+  // Germany outline; everything outside is darkened (Natural Earth 1:50m, public domain).
+  const [germany, setGermany] = useState<L.LatLngBounds | null>(null);
+  useEffect(() => {
+    if (!map) return;
+    const controller = new AbortController(); let layers: L.Layer[] = [];
+    fetch('/data/germany.geojson', { signal: controller.signal }).then(r => r.json()).then((geo: { features: { geometry: { coordinates: number[][][][] } }[] }) => {
+      if (controller.signal.aborted) return;
+      if (!map.getPane('mask')) { const pane = map.createPane('mask'); pane.style.zIndex = '410'; pane.style.pointerEvents = 'none'; }
+      const rings = geo.features[0].geometry.coordinates.map(polygon => polygon[0].map(([lon, lat]) => L.latLng(lat, lon)));
+      const world = [L.latLng(85, -180), L.latLng(85, 180), L.latLng(-85, 180), L.latLng(-85, -180)];
+      layers = [L.polygon([world, ...rings], { pane: 'mask', stroke: false, fillColor: '#07110f', fillOpacity: .62, interactive: false }),
+        L.polygon(rings, { pane: 'mask', color: '#f3f6e6', weight: 1.6, opacity: .85, fill: false, interactive: false })];
+      layers.forEach(layer => layer.addTo(map));
+      setGermany(L.latLngBounds(rings.flat()));
+    }).catch(() => {});
+    return () => { controller.abort(); layers.forEach(layer => layer.remove()); };
+  }, [map]);
   const steps = data?.radar.timeline?.length ? data.radar.timeline : null;
   const [minutes, setMinutes] = useState(0), [playing, setPlaying] = useState(false);
   const selected = steps?.find(f => f.minutes === minutes) ?? null;
   useEffect(() => {
-    if (!map || !data?.radar.cells) return;
+    if (!map || !germany) return;
     const { y } = map.getSize();
-    if (data.radar.cells.length) map.fitBounds(regionBounds(data), { paddingTopLeft: [20, Math.min(170, y * .2)], paddingBottomRight: [20, Math.min(190, y * .4)], maxZoom: 10, animate: false });
-  }, [map, data]);
+    map.fitBounds(germany, { paddingTopLeft: [16, Math.min(160, y * .2)], paddingBottomRight: [16, Math.min(180, y * .32)], animate: false });
+  }, [map, germany]);
   useEffect(() => {
     if (!map || !data?.radar.cells) return;
     // "Now" keeps the motion arrows and +60 min outlines; other steps show that radar frame.
@@ -182,7 +194,7 @@ export function RadarSplit({ data, error, onClose }: { data: WinterData | null; 
         <span><strong>{c.over_airport ? 'Over the airport' : `${c.distance_km} km ${c.direction_from_airport}`}</strong>
           <em>{typeLabel(c.precip_type)} · max {c.max_mm_h.toFixed(1)} mm/h · {c.area_km2} km²</em>
           <b>{c.arrival ? `Reaches FRA in ~${c.arrival.minutes} min${c.arrival.basis === 'radar_nowcast' ? '' : ' (extrapolated)'}` : 'Not heading for FRA'}</b></span>
-      </div>)}</div> : <p>{radar?.status === 'ok' ? 'No precipitation cells within 250 km.' : ''}</p>}
+      </div>)}</div> : <p>{radar?.status === 'ok' ? 'No precipitation cells in the DWD composite.' : ''}</p>}
       <small>Cell type uses the airport wet-bulb forecast. One regional motion vector from the DWD nowcast; beyond 120 min is extrapolation.</small>
     </div>
   </section>;

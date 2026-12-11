@@ -717,9 +717,9 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 @media(max-width:900px) { .snow-legend { bottom:auto; right:18px; left:auto; top:176px; width:220px; padding:12px 14px; } }
 
 /* Split screen: airport map on the left, regional snow radar on the right. */
-.map-experience.is-split .map-canvas { right: 50%; }
+.map-experience.is-split .map-canvas { right: var(--split, 50%); }
 .map-experience.is-split .map-inspector { display: none; }
-.radar-split { position: absolute; top: 0; right: 0; bottom: 0; width: 50%; z-index: 5; background: #1d2a27; box-shadow: -12px 0 40px #0718144d; border-left: 3px solid #e7f36d66; }
+.radar-split { position: absolute; top: 0; right: 0; bottom: 0; width: var(--split, 50%); z-index: 5; background: #1d2a27; box-shadow: -12px 0 40px #0718144d; border-left: 3px solid #e7f36d66; }
 .radar-split-map { position: absolute; inset: 0; background: #1d2a27; }
 .radar-split-map .leaflet-tile-pane { filter: saturate(.55) brightness(.72); }
 .radar-split-header { position: absolute; top: 24px; left: 20px; right: 24px; z-index: 700; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 16px; border-radius: 18px; }
@@ -744,8 +744,8 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .snow-level { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 .snow-level i { width: 10px; height: 10px; border-radius: 50%; }
 @media(max-width:900px) {
-  .map-experience.is-split .map-canvas { right: 0; bottom: 50%; }
-  .radar-split { top: 50%; width: auto; left: 0; border-left: 0; border-top: 3px solid #e7f36d66; }
+  .map-experience.is-split .map-canvas { right: 0; bottom: var(--split, 50%); }
+  .radar-split { top: calc(100% - var(--split, 50%)); width: auto; left: 0; border-left: 0; border-top: 3px solid #e7f36d66; }
   .radar-split-cells { grid-template-columns: 1fr; }
   .radar-split-cells > div:nth-child(n+2) { display: none; }
   .radar-split-header { top: 12px; left: 12px; right: 12px; } .radar-split-sheet { bottom: 12px; left: 12px; right: 12px; }
@@ -765,3 +765,120 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .radar-split-ticks { display: flex; justify-content: space-between; font-size: 9px; color: #acbeb4; }
 .radar-split-ticks i { font-style: normal; }
 @media(max-width:900px) { .radar-split-time { top: 70px; left: 12px; width: calc(100% - 24px); } }
+
+/* Split handle: drag, arrow keys or double-click to reset. */
+.split-handle { position: absolute; top: 50%; height: 140px; margin-top: -70px; right: var(--split, 50%); width: 24px; margin-right: -12px; z-index: 800; cursor: col-resize; display: grid; place-items: center; touch-action: none; }
+.split-handle span { width: 6px; height: 54px; border-radius: 4px; background: #e7f36d; box-shadow: 0 2px 10px #0008; transition: height .15s; }
+.split-handle:hover span, .split-handle:focus-visible span { height: 80px; }
+.split-handle:focus-visible { outline: none; }
+@media (max-width: 900px) {
+  .split-handle { top: auto; left: 50%; right: auto; bottom: var(--split, 50%); width: 120px; height: 24px; margin: 0 0 -12px -60px; cursor: row-resize; }
+  .split-handle span { width: 54px; height: 6px; }
+  .split-handle:hover span { height: 6px; width: 80px; }
+}
+
+/* Live air traffic: ADS-B planes and the board panel */
+.live-plane svg { width: 26px; height: 26px; stroke: #10201d; stroke-width: .8; filter: drop-shadow(0 2px 3px #0009); transition: transform .4s; }
+.live-plane.is-ground svg { width: 20px; height: 20px; opacity: .8; }
+.live-plane.is-selected svg { stroke: #e7f36d; stroke-width: 1.6; width: 32px; height: 32px; }
+.leaflet-tooltip.live-plane-label { background: #12201dd9; color: #f2f7f2; border: 0; border-radius: 8px; padding: 3px 7px; font-size: 11px; font-weight: 550; box-shadow: none; }
+.leaflet-tooltip.live-plane-label::before { display: none; }
+.air-traffic-panel { position: absolute; z-index: 7; top: 162px; left: 96px; width: 340px; max-height: calc(100% - 380px); min-height: 220px; display: flex; flex-direction: column; gap: 10px; padding: 14px 14px 12px; border-radius: 20px; box-sizing: border-box; }
+.air-traffic-panel header { display: flex; align-items: center; gap: 8px; }
+.air-traffic-panel h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.air-traffic-panel header button { margin-left: auto; width: 30px; height: 30px; border-radius: 10px; border: 0; background: #ffffff14; color: inherit; }
+.air-traffic-glyph { color: #e7f36d; }
+.air-traffic-counts { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
+.air-traffic-counts b { font-size: 17px; margin-right: 3px; }
+.air-traffic-counts small { width: 100%; color: #c7d5ce; font-size: 10px; }
+.air-traffic-filter button { font-size: 11px; padding: 7px 10px; flex: 1; }
+.air-traffic-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; min-height: 0; flex: 1; scrollbar-width: thin; scrollbar-color: #ffffff30 transparent; }
+.air-traffic-list li { border-bottom: 1px solid #ffffff14; }
+.air-traffic-list button { width: 100%; display: grid; grid-template-columns: 52px minmax(0,1fr) auto; gap: 8px; align-items: center; padding: 8px 4px; background: transparent; border: 0; color: inherit; text-align: left; font: inherit; border-radius: 10px; }
+.air-traffic-list button:disabled { cursor: default; opacity: .82; }
+.air-traffic-list button:not(:disabled):hover, .air-traffic-list li.is-selected button { background: #ffffff1a; }
+.air-traffic-time { font-size: 13px; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; }
+.air-traffic-time small, .air-traffic-live small { font-size: 9px; color: #c7d5ce; }
+.air-traffic-flight { display: flex; flex-direction: column; min-width: 0; }
+.air-traffic-flight strong { font-size: 13px; }
+.air-traffic-flight em { font-style: normal; font-size: 10px; color: #d6e1dc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.air-traffic-live { font-size: 11px; display: flex; align-items: center; gap: 5px; white-space: nowrap; }
+.air-traffic-live i { width: 7px; height: 7px; border-radius: 50%; background: #7fe39a; box-shadow: 0 0 0 3px #7fe39a33; }
+.air-traffic-empty { padding: 14px 4px; font-size: 12px; color: #c7d5ce; }
+.air-traffic-note { margin: 0; font-size: 9px; line-height: 1.45; color: #c7d5ce; }
+@media (max-width: 900px) {
+  .air-traffic-panel { top: auto; bottom: 14px; left: 14px; right: 14px; width: auto; max-height: 42%; min-height: 0; z-index: 700; }
+  .map-experience.is-split .air-traffic-panel { display: none; } /* planes stay on the map; the split needs the room */
+}
+
+/* Winter-service dashboard (canvas design) */
+.winter-dashboard { display: flex; flex-direction: column; gap: 22px; margin-bottom: 30px; color: #0b1f4d; }
+.winter-dashboard .dashboard-context { margin-bottom: 0; }
+.winter-loading { color: #657286; font-size: 14px; padding: 40px 0; }
+.winter-hero { background: #0b1f4d; color: #fff; border-radius: 28px; padding: 30px 34px; display: flex; flex-wrap: wrap; align-items: center; gap: 22px 40px; }
+.winter-hero > div:first-child { flex: 999 1 460px; display: flex; flex-direction: column; gap: 10px; }
+.winter-hero > div:first-child > span { font-size: 13px; color: #b9c4dd; }
+.winter-hero > div:first-child > strong { font-size: clamp(26px, 3vw, 38px); line-height: 1.12; font-weight: 650; letter-spacing: -.02em; }
+.winter-hero p { margin: 0; font-size: 15px; color: #dfe5f2; line-height: 1.5; }
+.winter-hero-boxes { flex: 1 1 260px; display: flex; gap: 12px; flex-wrap: wrap; }
+.winter-hero-boxes > div { flex: 1 1 120px; background: #ffffff14; border-radius: 18px; padding: 15px 17px; display: flex; flex-direction: column; gap: 4px; }
+.winter-hero-boxes span { font-size: 12px; color: #b9c4dd; }
+.winter-hero-boxes strong { font-size: 22px; white-space: nowrap; font-weight: 650; }
+.winter-hero-boxes small { font-size: 10px; color: #b9c4dd; }
+.winter-events h2, .winter-timeline h2, .winter-sources h2 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.02em; }
+.winter-event-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 12px; }
+.winter-event-grid button { text-align: left; border: 0; background: #fff; border-radius: 22px; padding: 18px 20px; display: flex; flex-direction: column; gap: 8px; font: inherit; color: #0b1f4d; cursor: pointer; }
+.winter-event-grid button[aria-pressed="true"] { box-shadow: inset 0 0 0 2px #0b1f4d; }
+.winter-event-name { display: flex; align-items: center; gap: 9px; font-size: 12px; color: #5b6477; }
+.winter-event-name i { width: 12px; height: 12px; border-radius: 50%; }
+.winter-event-grid strong { font-size: 23px; font-weight: 700; }
+.winter-event-grid span { font-size: 13px; color: #33405c; }
+.winter-event-grid b.is-ok { color: #2d6a3e; } .winter-event-grid b.is-late { color: #b4471c; }
+.winter-event-grid small { font-size: 11px; color: #5b6477; line-height: 1.45; }
+.winter-empty { background: #fff; border-radius: 22px; padding: 20px; margin: 0; font-size: 14px; color: #5b6477; }
+.winter-timeline { background: #33403e; color: #fff; border-radius: 28px; padding: 24px 28px 22px; display: flex; flex-direction: column; gap: 14px; }
+.winter-timeline-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
+.winter-timeline-heading > span { font-size: 11px; color: #c9d4d0; }
+.winter-sources .winter-timeline-heading > span { color: #5b6477; }
+.winter-timeline-body { display: flex; gap: 12px; }
+.winter-rows { width: 66px; flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding-top: 30px; font-size: 12px; color: #e6ece9; }
+.winter-rows span { height: 32px; display: flex; align-items: center; }
+.winter-grid-wrap { flex: 1; min-width: 0; position: relative; }
+.winter-event-bands { position: relative; height: 26px; }
+.winter-event-bands span { position: absolute; top: 0; height: 22px; border-radius: 6px; background: #ffffff1f; border: 1px solid #ffffff40; box-sizing: border-box; font-size: 11px; line-height: 20px; padding: 0 6px; overflow: hidden; white-space: nowrap; }
+.winter-grid { display: flex; gap: 2px; margin-top: 4px; }
+.winter-grid button { flex: 1; min-width: 0; padding: 0; border: 0; background: transparent; display: flex; flex-direction: column; gap: 4px; border-radius: 6px; cursor: pointer; }
+.winter-grid button.is-picked { outline: 2px solid #e7f36d; outline-offset: 2px; }
+.winter-grid span { height: 32px; border-radius: 4px; }
+.winter-grid span.is-unknown { background: repeating-linear-gradient(135deg, #ffffff30 0 3px, #ffffff10 3px 6px); }
+.winter-lead { position: absolute; left: 0; top: 30px; height: 104px; background: #10181766; border-right: 2px solid #e7f36d; border-radius: 6px 0 0 6px; pointer-events: none; }
+.winter-lead-label { position: absolute; top: 138px; transform: translateX(-50%); font-size: 11px; color: #e7f36d; white-space: nowrap; }
+.winter-ticks { position: relative; height: 18px; margin-top: 24px; font-size: 11px; color: #c9d4d0; }
+.winter-ticks span { position: absolute; white-space: nowrap; }
+.winter-hour { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; border-top: 1px solid #ffffff2e; padding-top: 14px; font-size: 13px; }
+.winter-hour strong { font-size: 15px; font-weight: 600; }
+.winter-hour em { font-style: normal; color: #c9d4d0; font-size: 12px; }
+.winter-sources { background: #fff; border-radius: 28px; padding: 26px 28px; display: flex; flex-direction: column; gap: 18px; }
+.winter-pipeline { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; font-size: 12px; }
+.winter-pipeline li { padding: 8px 14px; border-radius: 999px; background: #eef0f6; }
+.winter-pipeline li:not(:last-child)::after { content: '→'; margin-left: 14px; color: #8a93a6; }
+.winter-pipeline li.is-model { background: #0b1f4d; color: #fff; } .winter-pipeline li.is-decision { background: #e7f36d; }
+.winter-sources-grid { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(340px, 1.5fr); gap: 28px; }
+.winter-sources-grid ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.winter-sources-grid li { display: flex; align-items: center; gap: 12px; padding: 9px 10px; }
+.winter-sources-grid li > i { width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; }
+.winter-sources-grid li > span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.winter-sources-grid li strong { font-size: 14px; font-weight: 600; } .winter-sources-grid li small { font-size: 11px; color: #5b6477; }
+.winter-sources-grid li b { font-size: 10px; font-weight: 600; padding: 4px 9px; border-radius: 999px; background: #eef0f6; color: #33405c; }
+.winter-sources-grid li b.is-live { background: #e3f3e7; color: #1f5c34; } .winter-sources-grid li b.is-missing, .winter-sources-grid li b.is-unavailable { background: #fbe9e1; color: #9a3b14; }
+.winter-weights { display: flex; flex-direction: column; gap: 9px; font-size: 12px; color: #33405c; }
+.winter-weights > div { display: flex; align-items: center; gap: 12px; }
+.winter-weights > div > span { width: 58px; flex-shrink: 0; font-size: 12px; }
+.winter-weights > div > div { flex: 1; display: flex; height: 28px; border-radius: 8px; overflow: hidden; }
+.winter-weights > div.is-current > span { font-weight: 700; } .winter-weights > div.is-current > div { box-shadow: 0 0 0 2px #fff, 0 0 0 4px #0b1f4d; }
+.winter-weights i { display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 10px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.winter-weights small { width: 80px; flex-shrink: 0; font-size: 10px; color: #5b6477; }
+.winter-weights p { margin: 4px 0 0; font-size: 11px; color: #5b6477; line-height: 1.5; }
+.winter-rules { background: #fff; border-radius: 22px; padding: 16px 22px; font-size: 13px; color: #33405c; line-height: 1.55; }
+.winter-rules summary { cursor: pointer; font-weight: 600; color: #0b1f4d; }
+@media (max-width: 760px) { .winter-sources-grid { grid-template-columns: 1fr; } .winter-rows { width: 50px; font-size: 10px; } .winter-timeline { padding: 20px 16px; } .winter-ticks span:nth-child(even) { display: none; } .winter-hero { padding: 24px; } }

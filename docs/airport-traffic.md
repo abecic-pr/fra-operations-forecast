@@ -25,3 +25,12 @@ Design preview is explicitly simulated and initially off. It provides illustrati
 Antonio handoff: add independently sourced, timestamped confirmed runway assignments and ADS-B/ground positions to this contract. Verify provider coverage, update cadence and positions before enabling real map markers. Preserve nulls and source provenance until then.
 
 Runway 18 restriction planning now retains confirmed 18 departures in the shared adapter. The parallel-runway view still excludes them. See docs/frontend-wind.md for impact matching, draft alternatives and missing operational availability data.
+
+## Live air-traffic layer (11 December 2026)
+
+Requested by Philipp: show air traffic as a map layer, which flights land or depart when, and where they are now.
+
+- `GET /api/aircraft` (schema `aircraft-0.1`, `fra_forecast/aircraft.py`) fetches ADS-B positions within 60 NM of FRA from adsb.lol (`https://api.adsb.lol/v2/point/50.0333/8.5706/60`, open data under ODbL 1.0, no key) on request, cached 10 s and not stored. It carries source URL, fetch time, licence and status. A failed fetch returns `status: unavailable` and no aircraft. Positions older than 60 s are dropped.
+- Board match: a position is linked to a board flight only when its callsign is the flight number in ICAO form (IATA→ICAO airline table, e.g. `EY 124` ↔ `ETD124`), within ±6 h of now. Many Lufthansa and other callsigns are alphanumeric (`DLH7PV`) and stay unmatched (grey). Nothing infers a runway, a movement time or a flight from a position; `assigned_runway` stays unavailable.
+- Map: plane button in the tools or "Air traffic (live)" under Map layers. Planes rotate with their track; blue = matched landing, orange = matched departure, grey = unmatched. The panel lists board movements from 30 min ago to +3 h (Frankfurt time, published board times) with landings/departures counts for the next hour; a live row pans the map to the aircraft. RWY18 status and forecast panels stay in place.
+- Network: `api.adsb.lol` was added to this cloud environment's allowlist; Vercel has no such restriction.

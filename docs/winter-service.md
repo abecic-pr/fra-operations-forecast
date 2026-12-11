@@ -9,7 +9,7 @@ Requested by Philipp on 11 December 2026. This is a user-requested extension, no
 - **Radar:**
   - Source: DWD RADVOR RV composite, `https://opendata.dwd.de/weather/radar/composite/rv/`. It covers 5-minute precipitation at 1 km resolution, with an analysis and a nowcast to +120 min, delivered as HDF5. It requires `h5py`.
   - Only provenance is stored: URL, fetch time and SHA-256. The roughly 4 MB file is not stored.
-  - Precipitation areas of at least 0.1 mm/h within 250 km of FRA become cells. Each cell has an outline, area, maximum and mean rate, distance and direction from the airport.
+  - Precipitation areas of at least 0.1 mm/h anywhere in the composite (Germany and its borders) become cells, on a 4 km pooled grid (minimum 32 km²). The 150 nearest cells are sent; each timeline frame keeps its 60 largest. Each cell has an outline, area, maximum and mean rate, distance and direction from the airport.
   - One regional motion vector is estimated as the shift between the analysis and the +60 min nowcast. For each cell this gives an outline at +60 min and the time the cell would cover FRA. Arrivals after 120 min are linear extrapolation and are labelled as such.
   - `airport_nowcast` gives the precipitation within 5 km of FRA in 5-minute steps for the next 2 h.
 - **Rule baseline (`winter_rules_v0_provisional`):** the thresholds are placeholders until Fraport's definitions are available.
@@ -23,7 +23,10 @@ Requested by Philipp on 11 December 2026. This is a user-requested extension, no
   - The right half is a second map of the region. It shows the radar cells, their +60 min outlines and motion arrows, and FRA. It has a header with the radar time, the cell count and the motion, plus ✕ to close.
   - A sheet at the bottom lists the three most relevant cells, sorted by arrival at FRA and then by distance.
   - **Time slider:** play, step and a range from −60 to +120 min in 15-minute steps. Past frames (−60…−15 min) are measured DWD RADOLAN RY composites (`https://opendata.dwd.de/weather/radar/radolan/ry/`, RATE mm/h, same 1 km grid, about 85 KB each; only provenance is stored). +15…+120 min are the RV nowcast. "Now" shows the full cell view with motion; other steps show that frame's cells only. Labels say *Measured* or *Nowcast*. Data: `radar.timeline[]` with `minutes`, `valid_time`, `kind`, `cell_count` and up to 30 `cells` per frame (outline at 3 decimals). A missing RY frame is skipped, not filled.
-  - On screens up to 900 px wide, the two halves are stacked.
+  - The right map shows Germany (Natural Earth 1:50m outline, public domain, `public/data/germany.geojson`); everything outside is darkened.
+  - The split is resizable: drag the yellow handle (22–78 %), use the arrow keys on it, or double-click to reset to 50 %.
+  - On screens up to 900 px wide, the two halves are stacked and the handle drags vertically.
+- **Dashboard tab "Winter service"** (`#winter`, design from the canvas): next order with deadline countdown, events (contiguous hours ≥ light, deadline = first hour ≥ moderate − 8 h), a 48 h timeline per level with the +8 h order limit, the selected hour's drivers, data sources with live status, and the proposed source weighting. Probability shows "—": the rule baseline gives no calibrated probability. The weighting bars are a labelled proposal and do not feed the rule baseline.
 - **Model inputs:** every refresh appends the hourly inputs and radar features to `winter/features.jsonl`. This is a training-ready input log. It contains no labels.
 
 ## Not implemented / open
