@@ -28,9 +28,11 @@ RULESET = "winter_rules_v0_provisional"
 LEVELS = ("none", "leicht", "mittel", "schwer")
 ORDER_LEAD_HOURS = 8  # the winter service must be ordered at least 8 h ahead (Philipp)
 ORDER_LEVEL = "mittel"
-SNOW_FIELDS = "temperature_2m,dew_point_2m,precipitation,snowfall,snow_depth,freezing_level_height,weather_code"
+SNOW_FIELDS = ("temperature_2m,dew_point_2m,precipitation,snowfall,snow_depth,freezing_level_height,weather_code,"
+               "temperature_850hPa,temperature_925hPa,soil_temperature_0cm")
 SNOW_UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "snowfall": "cm",
-              "snow_depth": "m", "freezing_level_height": "m"}
+              "snow_depth": "m", "freezing_level_height": "m", "temperature_850hPa": "°C",
+              "temperature_925hPa": "°C", "soil_temperature_0cm": "°C"}
 RADAR_DIR = "https://opendata.dwd.de/weather/radar/composite/rv/"
 RY_DIR = "https://opendata.dwd.de/weather/radar/radolan/ry/"
 FRA = (50.0333, 8.5706)  # airport reference point; DWD station 01420 is 4 km west
@@ -70,7 +72,10 @@ def parse_snow_forecast(data, meta):
                      "temperature_c": temp, "dew_point_c": dew, "wet_bulb_c": wet_bulb(temp, dew),
                      "precipitation_mm": value("precipitation"), "snowfall_cm": value("snowfall"),
                      "snow_depth_m": value("snow_depth"), "freezing_level_m": value("freezing_level_height"),
-                     "weather_code": int(code) if code is not None else None})
+                     "weather_code": int(code) if code is not None else None,
+                     # Vertical profile (warm layer aloft → freezing rain) and ground surface temperature (ice, frost).
+                     "t850_c": value("temperature_850hPa"), "t925_c": value("temperature_925hPa"),
+                     "surface_temp_c": value("soil_temperature_0cm")})
     return rows
 
 
@@ -83,9 +88,18 @@ def snow_forecast(client):
 
 # --- Rule baseline ---------------------------------------------------------------------------
 
+def warm_layer(row):
+    """A layer above 0 °C aloft (925 or 850 hPa) over a surface at or below 0 °C: snow melts and refreezes on contact."""
+    aloft = [t for t in (row.get("t925_c"), row.get("t850_c")) if t is not None]
+    surface = row.get("surface_temp_c") if row.get("surface_temp_c") is not None else row.get("temperature_c")
+    return bool(aloft) and max(aloft) > 0.5 and surface is not None and surface <= 0
+
+
 def precip_type(row):
     precip, wet, code = row.get("precipitation_mm"), row.get("wet_bulb_c"), row.get("weather_code")
     if code in FREEZING_CODES:
+        return "freezing"
+    if (precip or 0) >= 0.05 and warm_layer(row) and (row.get("temperature_c") or 9) <= 1:
         return "freezing"
     if (row.get("snowfall_cm") or 0) > 0 and (precip or 0) > 0:
         return "snow" if wet is None or wet <= 0.5 else "mixed"
@@ -124,6 +138,11 @@ def service_level(row):
         reasons.append("frost_or_ice_risk")
     if depth >= 0.01 and temp is not None and temp <= 1:
         reasons.append("lying_snow")
+    surface = row.get("surface_temp_c")
+    if surface is not None and surface <= 0 and dew is not None and dew >= surface:
+        reasons.append("hoar_frost_on_surface")  # moisture deposits on a surface below 0 °C and below the dew point
+    if surface is not None and surface <= 0 and precip >= 0.05 and kind not in ("snow", "mixed", "freezing"):
+        reasons.append("refreezing_wet_surface")
     return ("leicht", reasons) if reasons else ("none", [])
 
 
@@ -367,9 +386,11 @@ def latest_radar(client):
 
 # --- Refresh ---------------------------------------------------------------------------------
 
-def build(now, snow_rows, radar):
+def build(now, snow_rows, radar, mos=None, observed=None):
     first = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     by_time = {row["valid_time"]: row for row in snow_rows}
+    # DWD MOSMIX for the same hour: an independent, post-processed benchmark with probabilities.
+    mos_by_time = {r["valid_time"]: {k: v for k, v in r.items() if k != "valid_time"} for r in (mos or {}).get("rows", [])}
     nowcast = {}
     for point in (radar or {}).get("airport_nowcast", []):
         hour = iso(parse_time(point["valid_time"]).replace(minute=0) + timedelta(hours=1))
@@ -388,7 +409,9 @@ def build(now, snow_rows, radar):
                       "level": level, "probability": None, "reason_codes": reasons, "precip_type": kind,
                       "radar_nowcast_mm_h": rate, **{k: row.get(k) for k in (
                           "temperature_c", "dew_point_c", "wet_bulb_c", "precipitation_mm", "snowfall_cm",
-                          "snow_depth_m", "freezing_level_m", "weather_code", "model")}})
+                          "snow_depth_m", "freezing_level_m", "weather_code", "model", "t850_c", "t925_c", "surface_temp_c")},
+                      "warm_layer": warm_layer(row) if row.get("t850_c") is not None or row.get("t925_c") is not None else None,
+                      "mosmix": mos_by_time.get(stamp)})
     first_type = next((h["precip_type"] for h in hours if h["precip_type"]), None) or (precip_type(hours[0]) if hours else None)
     if radar and radar.get("cells") is not None:
         wet = hours[0].get("wet_bulb_c") if hours else None
@@ -402,38 +425,80 @@ def build(now, snow_rows, radar):
             "order_lead_hours": ORDER_LEAD_HOURS, "order_level": ORDER_LEVEL,
             "order": order_decision(hours, now), "hours": hours, "next_precip_type": first_type,
             "radar": radar or {"status": "unavailable"},
+            "mosmix": {k: v for k, v in (mos or {}).items() if k != "rows"} or {"status": "unavailable"},
+            "observed": observed or {},
             "limitations": ["Service levels follow placeholder rules, not Fraport definitions or a trained model.",
                             "Probabilities are null until an ensemble and Fraport winter-service records are connected.",
                             "Radar cells use one regional motion vector; arrivals after 120 min are linear extrapolation.",
-                            "Precipitation type of radar cells is the airport's forecast wet-bulb type, not measured."]}
+                            "Precipitation type of radar cells is the airport's forecast wet-bulb type, not measured.",
+                            "Surface temperature is ICON's 0 cm soil temperature on a 2–7 km grid, not a runway sensor.",
+                            "MOSMIX probabilities are DWD's, shown as a benchmark; they are not our model's output."]}
 
 
 def refresh_winter(root, client, now=None, progress=print):
+    from . import winter_sources as extra
     now = now or datetime.now(UTC)
+    root = Path(root)
     errors = []
-    try:
-        snow = snow_forecast(client)
-    except (OSError, ValueError, KeyError) as exc:
-        snow = []
-        errors.append({"source": "snow forecast", "error": str(exc)})
-    try:
-        radar = latest_radar(client)
-    except (OSError, ValueError, KeyError, ImportError) as exc:
-        radar = {"status": "unavailable", "error": str(exc)}
-        errors.append({"source": "DWD radar", "error": str(exc)})
+
+    def attempt(name, fetch, fallback):
+        try:
+            return fetch()
+        except (OSError, ValueError, KeyError, IndexError, StopIteration, ImportError) as exc:
+            errors.append({"source": name, "error": str(exc)[:300]})
+            return fallback
+
+    snow = attempt("snow forecast", lambda: snow_forecast(client), [])
+    radar = attempt("DWD radar", lambda: latest_radar(client), None) or {"status": "unavailable", "error": errors[-1]["error"]}
+    mos = attempt("DWD MOSMIX", lambda: extra.mosmix(client), None)
+    metar = attempt("EDDF METAR history", lambda: extra.metar_history(client)[0], [])
+    station = attempt("DWD station 01420", lambda: extra.station_now(client), None)
     for error in errors:
         progress(f"  winter: {error['source']} unavailable: {error['error']}", flush=True)
-    result = build(now, snow, radar)
+    archive = _merge_metars(root, metar)
+    observed = {"metar": archive[-1] if archive else None, "metar_last_24h": [m for m in archive if parse_time(m["time"]) >= now - timedelta(hours=24)],
+                "station": station}
+    result = build(now, snow, radar, mos, observed)
     result["source_errors"] = errors
-    root = Path(root)
     write_json(root / "winter.json", result, compact=True)  # radar outlines make the indented file large
-    if snow:
-        # Model inputs for later training; append-only, no labels.
-        features = {"issued_at": iso(now), "radar_data_time": radar.get("data_time"), "radar_motion": radar.get("motion"),
+    # The regional field costs 36 forecast locations: refresh it at most hourly.
+    field_path = root / "winter-field.json"
+    if not field_path.exists() or (now.timestamp() - field_path.stat().st_mtime) > 3300:
+        field = attempt("regional ICON field", lambda: extra.regional_field(client, now), None)
+        if field:
+            write_json(field_path, field, compact=True)
+    if snow or mos:
+        # Every input as it was known at issue time, for evaluation and later training; no labels.
+        features = {"issued_at": iso(now), "source": "live_refresh", "radar_data_time": radar.get("data_time"), "radar_motion": radar.get("motion"),
                     "nearest_cell": {k: v for k, v in ((radar.get("cells") or [{}])[0]).items() if not k.startswith("outline")} or None,
-                    "hours": result["hours"]}
+                    "mosmix_issued_at": (mos or {}).get("issued_at"), "station": (station or {}).get("latest"),
+                    "metar": observed["metar"], "hours": result["hours"]}
         path = root / "winter" / "features.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("a") as f:
             f.write(json.dumps(features) + "\n")
+    try:
+        from .winter_eval import evaluate
+        evaluate(root)
+    except (OSError, ValueError, KeyError) as exc:
+        progress(f"  winter: evaluation skipped: {exc}", flush=True)
     return result
+
+
+def _merge_metars(root, rows):
+    """Append-only archive of EDDF METARs (AWC keeps only recent days); these are the observation labels."""
+    path = root / "winter" / "metar.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    known = {}
+    if path.exists():
+        for line in path.read_text().splitlines():
+            if line.strip():
+                row = json.loads(line)
+                known[row["time"]] = row
+    new = [r for r in rows if r["time"] not in known]
+    if new:
+        with path.open("a") as f:
+            for row in new:
+                f.write(json.dumps(row) + "\n")
+                known[row["time"]] = row
+    return [known[t] for t in sorted(known)]

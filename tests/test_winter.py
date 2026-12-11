@@ -85,3 +85,68 @@ class Radar(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class WinterSourcesTests(unittest.TestCase):
+    def test_metar_flags_ignore_vicinity_and_recent_weather(self):
+        from fra_forecast.winter_sources import metar_flags, wx_from_raw
+        self.assertTrue(metar_flags("-FZRA DZ")["freezing"])
+        self.assertTrue(metar_flags("-SHSN -SHRA")["snow"])
+        self.assertFalse(metar_flags("VCSH BR")["winter_weather"])
+        self.assertFalse(metar_flags("-RA")["winter_weather"])
+        self.assertEqual(wx_from_raw("METAR EDDF 031250Z 24008KT 4000 -SN BR BKN008 00/M01 Q1012 RESN TEMPO SN"), "-SN BR")
+        self.assertIsNone(wx_from_raw("METAR EDDF 112050Z AUTO 24008KT 9999 SCT021 04/01 Q1016 NOSIG"))
+
+    def test_mosmix_parser_converts_kelvin_and_keeps_missing(self):
+        import io, zipfile
+        from fra_forecast.winter_sources import parse_mosmix
+        kml = ('<kml><dwd:IssueTime>2026-12-11T15:00:00.000Z</dwd:IssueTime><dwd:TimeStep>2026-12-11T16:00:00.000Z</dwd:TimeStep>'
+               '<dwd:TimeStep>2026-12-11T17:00:00.000Z</dwd:TimeStep>'
+               '<dwd:Forecast dwd:elementName="TTT"><dwd:value> 273.15 272.15</dwd:value></dwd:Forecast>'
+               '<dwd:Forecast dwd:elementName="wwS"><dwd:value> 12.00 -</dwd:value></dwd:Forecast></kml>')
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as z:
+            z.writestr("x.kml", kml)
+        result = parse_mosmix(buffer.getvalue())
+        self.assertEqual(result["issued_at"], "2026-12-11T15:00:00Z")
+        self.assertEqual(result["rows"][0]["t2m_c"], 0.0)
+        self.assertEqual(result["rows"][1]["t2m_c"], -1.0)
+        self.assertEqual(result["rows"][0]["p_solid"], 12.0)
+        self.assertIsNone(result["rows"][1]["p_solid"])
+        self.assertIsNone(result["rows"][0]["p_freezing"])  # absent element stays missing
+
+    def test_warm_layer_makes_freezing_rain_and_cold_surface_adds_frost(self):
+        from fra_forecast.winter import precip_type, service_level
+        row = {"temperature_c": -0.5, "dew_point_c": -1.0, "wet_bulb_c": -0.8, "precipitation_mm": 0.4, "snowfall_cm": 0,
+               "t850_c": 2.5, "t925_c": 1.0, "surface_temp_c": -0.8}
+        self.assertEqual(precip_type(row), "freezing")
+        self.assertEqual(service_level(row)[0], "schwer")
+        dry = {"temperature_c": 1.0, "dew_point_c": -0.5, "wet_bulb_c": 0.2, "precipitation_mm": 0, "snowfall_cm": 0,
+               "t850_c": -4.0, "t925_c": -2.0, "surface_temp_c": -1.5}
+        level, reasons = service_level(dry)
+        self.assertEqual(level, "leicht")
+        self.assertIn("hoar_frost_on_surface", reasons)
+
+    def test_evaluation_scores_only_issued_forecasts_against_metar_hours(self):
+        import json, tempfile
+        from pathlib import Path
+        from fra_forecast.winter_eval import evaluate
+        with tempfile.TemporaryDirectory() as folder:
+            w = Path(folder, "winter"); w.mkdir()
+            metars = [{"time": "2026-12-05T09:50:00Z", "winter_weather": True}, {"time": "2026-12-05T10:50:00Z", "winter_weather": False},
+                      {"time": "2026-12-05T14:50:00Z", "winter_weather": False}]
+            w.joinpath("metar.jsonl").write_text("\n".join(json.dumps(m) for m in metars))
+            run = {"issued_at": "2026-12-05T09:00:00Z", "hours": [
+                {"valid_time": "2026-12-05T10:00:00Z", "level": "leicht", "precip_type": "snow", "mosmix": {"p_solid": 60, "p_freezing": 10}},
+                {"valid_time": "2026-12-05T11:00:00Z", "level": "leicht", "precip_type": None, "mosmix": {"p_solid": 20, "p_freezing": 0}},
+                {"valid_time": "2026-12-05T15:00:00Z", "level": "none", "precip_type": None, "mosmix": None}]}
+            duplicate = dict(run, issued_at="2026-12-05T09:20:00Z")  # same hour: ignored
+            w.joinpath("features.jsonl").write_text(json.dumps(run) + "\n" + json.dumps(duplicate))
+            result = evaluate(folder)
+            one = result["leads"]["1"]
+            self.assertEqual(one["rule"], {**one["rule"], "n": 1, "events": 1, "hits": 1})
+            self.assertAlmostEqual(one["mosmix"]["brier"], 0.09)
+            six = result["leads"]["6"]
+            self.assertEqual(six["rule"]["n"], 1)
+            self.assertEqual(six["rule"]["false_alarms"], 0)
+            self.assertEqual(result["coverage"]["event_hours"], 1)

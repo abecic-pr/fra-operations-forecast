@@ -131,6 +131,12 @@ The exact output for the jury (column names, test days, how the hour is labelled
 
 User-requested on 11 December 2026: `/api/winter` (`winter.json`, schema `winter-0.1`) holds a provisional rule baseline, DWD radar cells and the snow forecast. It is separate from `forecast.json`, which is unchanged. See `winter-service.md`.
 
+Additions on 11 Dec 2026, all additive (`winter-0.1` readers keep working):
+- `hours[]`: `t850_c`, `t925_c`, `surface_temp_c` (°C, nullable), `warm_layer` (bool or null), `mosmix` (`t2m_c`, `dew_c`, `t5cm_c`, `precip_mm`, `snow_equiv_mm`, `p_precip`, `p_solid`, `p_freezing`, `p_fog` in %; null if missing).
+- Top level: `mosmix` (`issued_at`, `station`, `url`, `fetched_at`, `sha256`) and `observed` (`metar`, `metar_last_24h[]` with `time`, `wx`, `raw`, `temp_c`, `dew_c`, `winter_weather`, `snow`, `freezing`; `station` with `latest` {`time`, `t2m_c`, `t5cm_c`, `rh_pct`, `dew_c`, `precip_mm`} and `status`).
+- `/api/winter-field` (`winter-field-0.1`): `times[]`, `points[]` {`lat`, `lon`, `t2m_c[]`, `wet_bulb_c[]`, `precip_mm[]`, `snowfall_cm[]`}.
+- `/api/winter-evaluation` (`winter-evaluation-0.1`): `label`, `label_kind`, `coverage`, `models`, `leads` {"1"|"6"|"24": {model: {n, events, hits, misses, false_alarms, pod, far, csi, brier, bss_vs_climatology}}}, `warning`.
+
 ## Out of scope for the first version
 
 UV index, apparent temperature, air quality, soil moisture, solar radiation, multi-month climate averages, and data on passengers, gates, baggage and finances are not a priority for this task. Radar, satellite images, details of all flights and several parallel commercial weather APIs add work before the key problem of actual labels is solved.

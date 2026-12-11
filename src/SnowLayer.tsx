@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { formatUtc, type WindFrame } from './data/wind';
+import { drawField, fieldIndex, useWinterExtra, type WinterField } from './WinterLayers';
 
 /** Winter-service data from /api/winter (schema winter-0.1). Provisional rule baseline: no probabilities. */
 type LatLon = [number, number];
-export type WinterHour = { valid_time: string; level: 'none' | 'leicht' | 'mittel' | 'schwer' | 'unknown'; reason_codes: string[]; precip_type: string | null; temperature_c: number | null; wet_bulb_c: number | null; snowfall_cm: number | null; precipitation_mm: number | null; radar_nowcast_mm_h: number | null };
+export type Mosmix = { t2m_c: number | null; dew_c: number | null; t5cm_c: number | null; precip_mm: number | null; snow_equiv_mm: number | null; p_precip: number | null; p_solid: number | null; p_freezing: number | null; p_fog: number | null };
+export type WinterHour = { valid_time: string; level: 'none' | 'leicht' | 'mittel' | 'schwer' | 'unknown'; reason_codes: string[]; precip_type: string | null; temperature_c: number | null; dew_point_c?: number | null; wet_bulb_c: number | null; snowfall_cm: number | null; precipitation_mm: number | null; radar_nowcast_mm_h: number | null; t850_c?: number | null; t925_c?: number | null; surface_temp_c?: number | null; warm_layer?: boolean | null; mosmix?: Mosmix | null };
+export type Metar = { time: string; wx: string | null; raw: string; temp_c: number | null; dew_c: number | null; winter_weather: boolean; snow: boolean; freezing: boolean };
+export type Observed = { metar?: Metar | null; metar_last_24h?: Metar[]; station?: { station: string; latitude: number; longitude: number; status: string; latest: { time: string; t2m_c: number | null; t5cm_c: number | null; rh_pct: number | null; dew_c: number | null; precip_mm: number | null } | null } | null };
 export type RadarCell = { area_km2: number; max_mm_h: number; distance_km: number; direction_from_airport: string; centroid: LatLon; outline: LatLon[]; outline_plus_60min?: LatLon[]; precip_type?: string; arrival?: { minutes: number; basis: string } | null; over_airport: boolean };
 export type RadarFrame = { minutes: number; valid_time: string; kind: 'measured' | 'nowcast'; cell_count: number; cells: { outline: LatLon[]; max_mm_h: number; area_km2: number; distance_km: number; precip_type?: string }[] };
-export type WinterData = { schema_version: string; generated_at: string; status: string; ruleset: string; order_lead_hours?: number; order_level?: string; limitations: string[]; order: { status: string; level: string | null; event_start: string | null; order_by: string | null; hours_left: number | null }; hours: WinterHour[];
+export type WinterData = { schema_version: string; generated_at: string; status: string; ruleset: string; observed?: Observed; mosmix?: { issued_at?: string; url?: string; status?: string }; order_lead_hours?: number; order_level?: string; limitations: string[]; order: { status: string; level: string | null; event_start: string | null; order_by: string | null; hours_left: number | null }; hours: WinterHour[];
   radar: { status: string; data_time?: string; error?: string; motion?: { to_deg: number; speed_kmh: number; east_kmh: number; north_kmh: number } | null; cells?: RadarCell[]; cell_count?: number; timeline?: RadarFrame[]; airport_nowcast?: { lead_minutes: number; max_mm_h_within_5km: number }[] } };
 
 const AIRPORT = L.latLng(50.0259, 8.5213);
@@ -120,7 +124,7 @@ export function SnowLegend({ data, error, frame }: { data: WinterData | null; er
 }
 
 /** Right half of the split screen: a second map of Germany with the DWD radar cells; outside Germany is darkened. */
-export function RadarSplit({ data, error, onClose }: { data: WinterData | null; error: string | null; onClose: () => void }) {
+export function RadarSplit({ data, error, onClose, validTime }: { data: WinterData | null; error: string | null; onClose: () => void; validTime: string }) {
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<L.Map | null>(null);
   useEffect(() => {
@@ -157,11 +161,20 @@ export function RadarSplit({ data, error, onClose }: { data: WinterData | null; 
     const { y } = map.getSize();
     map.fitBounds(germany, { paddingTopLeft: [16, Math.min(160, y * .2)], paddingBottomRight: [16, Math.min(180, y * .32)], animate: false });
   }, [map, germany]);
+  const [showCells, setShowCells] = useState(true), [showField, setShowField] = useState(true);
+  const field = useWinterExtra<WinterField>(showField, '/api/winter-field', data?.generated_at ?? '');
+  // The snow-line field follows the radar slider when it is moved, otherwise the hour selected on the main map.
+  const fieldTime = minutes !== 0 && selected ? selected.valid_time : validTime;
+  const index = fieldIndex(field.data, fieldTime);
   useEffect(() => {
-    if (!map || !data?.radar.cells) return;
+    if (!map || !showField || !field.data || index < 0) return;
+    return drawField(map, field.data, index);
+  }, [map, showField, field.data, index]);
+  useEffect(() => {
+    if (!map || !data?.radar.cells || !showCells) return;
     // "Now" keeps the motion arrows and +60 min outlines; other steps show that radar frame.
     return minutes === 0 || !selected ? drawCells(map, data) : drawFrame(map, selected);
-  }, [map, data, minutes, selected]);
+  }, [map, data, minutes, selected, showCells]);
   useEffect(() => {
     if (!playing || !steps) return;
     const timer = window.setInterval(() => setMinutes(current => { const index = steps.findIndex(f => f.minutes === current); return steps[(index + 1) % steps.length].minutes; }), 900);
@@ -178,6 +191,11 @@ export function RadarSplit({ data, error, onClose }: { data: WinterData | null; 
       <span className="radar-split-chip">Provisional</span>
       <span className="radar-split-meta">{radar?.status === 'ok' ? `DWD radar ${formatUtc(radar.data_time!)} UTC · ${radar.cell_count} cells${radar.motion ? ` · to ${radar.motion.to_deg}° at ${radar.motion.speed_kmh} km/h` : ''}` : error ?? (data ? `Radar unavailable${radar?.error ? `: ${radar.error}` : ''}` : 'Loading radar…')}</span>
       <button aria-label="Close split view" onClick={onClose}>✕</button>
+      <div className="radar-split-layers" role="group" aria-label="Split map layers">
+        <button aria-pressed={showCells} onClick={() => setShowCells(!showCells)}>Radar cells</button>
+        <button aria-pressed={showField} onClick={() => setShowField(!showField)}>Snow line · ICON</button>
+        {showField && <span>{field.error ? `Snow line: ${field.error.toLowerCase()}` : index >= 0 ? `${formatUtc(field.data!.times[index])} UTC forecast · labels °C` : field.data ? 'No field for this hour' : 'Loading…'}</span>}
+      </div>
     </header>
     {steps && <div className="glass radar-split-time">
       <button aria-label={playing ? 'Pause radar animation' : 'Play radar animation'} onClick={() => setPlaying(!playing)}>{playing ? '❚❚' : '▶'}</button>

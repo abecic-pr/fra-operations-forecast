@@ -27,6 +27,20 @@ Requested by Philipp on 11 December 2026. This is a user-requested extension, no
   - The split is resizable: drag the yellow handle (22–78 %), use the arrow keys on it, or double-click to reset to 50 %.
   - On screens up to 900 px wide, the two halves are stacked and the handle drags vertically.
 - **Dashboard tab "Winter service"** (`#winter`, design from the canvas): next order with deadline countdown, events (contiguous hours ≥ light, deadline = first hour ≥ moderate − 8 h), a 48 h timeline per level with the +8 h order limit, the selected hour's drivers, data sources with live status, and the proposed source weighting. Probability shows "—": the rule baseline gives no calibrated probability. The weighting bars are a labelled proposal and do not feed the rule baseline.
+- **More data, connected 11 Dec 2026** (`fra_forecast/winter_sources.py`). Every source is optional: if one fails, the rest still run and the failure is noted.
+  - **DWD MOSMIX_L 10637** (KMZ, latest run): T, dew point, 5 cm T, precipitation and the probabilities of precipitation (wwP), solid (wwS), freezing (wwZ) and fog (wwF). Kelvin → °C; "-" → null. Stored per hour as `hours[].mosmix`; issue time, URL and hash in `mosmix`. It is DWD's forecast, shown and scored as a **benchmark**, not as our model.
+  - **ICON profile:** `temperature_850hPa`, `temperature_925hPa` and `soil_temperature_0cm` from the same icon_seamless request → `t850_c`, `t925_c`, `surface_temp_c`, `warm_layer` (max of T925/T850 > 0.5 °C over a ground ≤ 0 °C). New rule codes: `freezing` type with precipitation ≥ 0.05 mm and a warm layer at T ≤ 1 °C; `hoar_frost_on_surface` (ground ≤ 0 °C and dew point ≥ ground); `refreezing_wet_surface`.
+  - **Observed** (`observed` in `winter.json`): latest METAR with parsed present-weather flags (VC ignored), METARs of the last 24 h, and the DWD 10-minute `now` data of 01420 (T 2 m, T 5 cm, humidity, dew point, precipitation), marked `provisional_not_quality_controlled`.
+  - **METAR log:** AWC returns about the last 15 days; refreshes merge them into the append-only `winter/metar.jsonl`.
+  - **Regional field** (`winter-field.json`, `/api/winter-field`, schema `winter-field-0.1`): ICON T, wet-bulb, precipitation and snowfall on a 6 × 6 grid over Germany for 48 h, refreshed at most every 55 min (Open-Meteo request limit).
+- **Layers:** the map's Observations layer (Map layers → "Observations (METAR · DWD)") shows the METAR card at EDDF and the station card at 01420. In the split screen, chips toggle "Radar cells" and "Snow line · ICON"; the field follows the radar slider time, otherwise the selected forecast hour.
+- **Dashboard:** "Observed now" panel; DWD P(snow) and P(freezing) rows under the timeline; hour detail with 850/925 hPa, ground temperature, warm layer and the MOSMIX values; an evaluation table.
+- **Evaluation** (`fra_forecast/winter_eval.py`, `winter-evaluation.json`, `/api/winter-evaluation`, schema `winter-evaluation-0.1`). It runs after every refresh.
+  - Label: a METAR within the hour ending at the valid time reports snow, freezing precipitation, ice pellets, graupel or freezing fog. `label_kind = observed_weather_proxy_not_service_record`.
+  - Forecasts: the first logged issue per valid hour and source, only if issued before the hour; leads 1 / 6 / 24 h.
+  - Models: rule baseline (level ≥ light), ICON precipitation type, MOSMIX P(solid) + P(freezing), and in-sample climatology.
+  - Scores: n, events, hits, misses, false alarms, POD, FAR, CSI, Brier, BSS against climatology. A warning appears below 20 event hours.
+  - Backfill (needs Open-Meteo Single Runs and IEM, both refused here): `python -m fra_forecast.winter_eval --metar-days 60 --backfill-days 40`. It uses archived ICON-EU runs, available 3 h after their start (assumption), and writes `winter/backfill.jsonl`.
 - **Model inputs:** every refresh appends the hourly inputs and radar features to `winter/features.jsonl`. This is a training-ready input log. It contains no labels.
 
 ## Not implemented / open
@@ -34,4 +48,6 @@ Requested by Philipp on 11 December 2026. This is a user-requested extension, no
 - **Probabilities stay `null`.** An ensemble (for example ICON-D2-EPS from `ensemble-api.open-meteo.com`, which this environment's network does not allow) would give member fractions. A calibrated probability also needs labels.
 - **No trained model.** It needs Fraport winter-service records with time, level and area as labels. Without them no accuracy can be reported. METAR SN/FZRA can serve as a proxy for snowfall, not for service orders.
 - **Precipitation type of radar cells:** each cell uses the airport's wet-bulb forecast, not a per-cell type. DWD's hydrometeor classification could replace this.
+- **Evaluation has no scores yet:** on 11 Dec 2026 there were 400 METARs, 200 labelled hours and 7 winter-weather hours, but 0 matched forecasts, because the log only starts now. On Vercel the file system is ephemeral, so the log does not persist there. A persistent host or the backfill CLI is needed.
+- **Regional field** in this environment: Open-Meteo returned 429, so the UI was checked with a synthetic local fixture only.
 - **Not checked with live data:** on 11 Dec 2026 Open-Meteo returned 429 (daily limit) for this environment. The snow-forecast parser is tested with fixtures. The live DWD radar was parsed successfully (about 51–61 cells, motion towards SE at about 60 km/h).

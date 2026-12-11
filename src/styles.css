@@ -722,7 +722,7 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .radar-split { position: absolute; top: 0; right: 0; bottom: 0; width: var(--split, 50%); z-index: 5; background: #1d2a27; box-shadow: -12px 0 40px #0718144d; border-left: 3px solid #e7f36d66; }
 .radar-split-map { position: absolute; inset: 0; background: #1d2a27; }
 .radar-split-map .leaflet-tile-pane { filter: saturate(.55) brightness(.72); }
-.radar-split-header { position: absolute; top: 24px; left: 20px; right: 24px; z-index: 700; display: flex; align-items: center; gap: 10px; padding: 9px 9px 9px 16px; border-radius: 18px; }
+.radar-split-header { position: absolute; top: 24px; left: 20px; right: 24px; z-index: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 9px 9px 9px 16px; border-radius: 18px; }
 .radar-split-header h2 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.02em; white-space: nowrap; }
 .radar-split-chip { font-size: 9px; color: #efe1af; border: 1px solid #ffffff35; border-radius: 999px; padding: 3px 8px; }
 .radar-split-meta { flex: 1; text-align: right; font-size: 11px; color: #d6e0db; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -753,7 +753,7 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
   .map-experience.is-split .snow-legend { display: none; }
 }
 
-.radar-split-time { position: absolute; top: 92px; left: 20px; z-index: 700; width: min(440px, calc(100% - 44px)); box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 16px; }
+.radar-split-time { position: absolute; top: 132px; left: 20px; z-index: 700; width: min(440px, calc(100% - 44px)); box-sizing: border-box; display: flex; align-items: center; gap: 8px; padding: 9px 11px; border-radius: 16px; }
 .radar-split-time button { width: 34px; height: 34px; flex-shrink: 0; border-radius: 50%; border: 1px solid #ffffff30; background: #ffffff10; color: #fff; cursor: pointer; font-size: 13px; }
 .radar-split-time button:hover { background: #ffffff22; }
 .radar-split-time label { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -764,7 +764,7 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .radar-split-time input { width: 100%; accent-color: #e7f36d; margin: 0; }
 .radar-split-ticks { display: flex; justify-content: space-between; font-size: 9px; color: #acbeb4; }
 .radar-split-ticks i { font-style: normal; }
-@media(max-width:900px) { .radar-split-time { top: 70px; left: 12px; width: calc(100% - 24px); } }
+@media(max-width:900px) { .radar-split-time { top: 108px; left: 12px; width: calc(100% - 24px); } }
 
 /* Split handle: drag, arrow keys or double-click to reset. */
 .split-handle { position: absolute; top: 50%; height: 140px; margin-top: -70px; right: var(--split, 50%); width: 24px; margin-right: -12px; z-index: 800; cursor: col-resize; display: grid; place-items: center; touch-action: none; }
@@ -883,3 +883,46 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .winter-rules summary { cursor: pointer; font-weight: 600; color: #0b1f4d; }
 @media (max-width: 760px) { .winter-sources-grid { grid-template-columns: 1fr; } .winter-rows { width: 50px; font-size: 10px; } .winter-timeline { padding: 20px 16px; } .winter-ticks span:nth-child(even) { display: none; } .winter-hero { padding: 24px; } }
 .dashboard-footer .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+
+/* Split-map layer chips, snow-line field and observation markers */
+.radar-split-header .radar-split-layers { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 2px; }
+.radar-split-header .radar-split-layers button { width: auto; height: 28px; padding: 0 11px; font-size: 11px; font-weight: 550; border-radius: 14px; background: #ffffff10; color: #d6e0db; border: 1px solid #ffffff1f; }
+.radar-split-header .radar-split-layers button[aria-pressed="true"] { background: #e7f36d; color: #1d2a27; border-color: #e7f36d; }
+.radar-split-layers > span { font-size: 10px; color: #c7d5ce; margin-left: 4px; }
+.field-temp span { position: absolute; transform: translate(-50%, -50%); font-size: 10px; font-weight: 650; color: #f2f7f2; text-shadow: 0 1px 3px #000c; white-space: nowrap; }
+.field-temp.is-frost span { color: #b8ccff; }
+.obs-marker .obs-card { position: absolute; transform: translate(-50%, calc(-100% - 10px)); white-space: nowrap; background: #142019; border: 1px solid #ffffff3a; border-radius: 12px; padding: 7px 10px; z-index: 1; color: #f2f7f2; display: flex; flex-direction: column; gap: 1px; box-shadow: 0 6px 20px #0006; }
+.obs-marker .obs-card::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; background: inherit; border-right: 1px solid #ffffff2b; border-bottom: 1px solid #ffffff2b; transform: translateX(-50%) rotate(45deg); }
+.obs-marker.is-station .obs-card { transform: translate(-50%, 14px); }
+.obs-marker.is-station .obs-card::after { top: -6px; bottom: auto; transform: translateX(-50%) rotate(225deg); }
+.obs-marker.is-winter .obs-card { border-color: #9fb6ff; }
+.obs-kind { font-size: 9px; color: #c7d5ce; text-transform: uppercase; letter-spacing: .05em; }
+.obs-card strong { font-size: 13px; }
+.obs-card em { font-style: normal; font-size: 10px; color: #d6e0db; }
+
+/* Winter dashboard: observations, MOSMIX benchmark rows, evaluation */
+.winter-rows span.is-mos { height: 14px; font-size: 10px; color: #c9d4d0; white-space: nowrap; }
+.winter-rows span.is-mos:nth-child(4) { margin-top: 6px; }
+.winter-mos { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.winter-mos div { display: flex; gap: 2px; height: 14px; }
+.winter-mos i { flex: 1; min-width: 0; border-radius: 3px; outline: 1px solid #ffffff14; outline-offset: -1px; }
+.winter-hour .is-mos { color: #c9d9ff; }
+.winter-observed, .winter-eval { background: #fff; border-radius: 28px; padding: 26px 28px; display: flex; flex-direction: column; gap: 16px; }
+.winter-observed-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.winter-observed-grid > div { background: #f3f5f9; border-radius: 18px; padding: 16px 18px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.winter-observed-grid span { font-size: 12px; color: #5b6476; }
+.winter-observed-grid strong { font-size: 24px; font-weight: 600; color: #0b1f4d; }
+.winter-observed-grid small { font-size: 12px; color: #3f4859; }
+.winter-observed-grid code { font-size: 11px; color: #5b6476; word-break: break-all; }
+.winter-eval-coverage { margin: 0; font-size: 13px; color: #3f4859; }
+.winter-eval-warning { margin: 0; font-size: 13px; background: #fff3e6; color: #8a4510; border-radius: 12px; padding: 10px 14px; }
+.winter-eval-table { overflow-x: auto; }
+.winter-eval-table table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.winter-eval-table th { text-align: left; font-weight: 500; color: #5b6476; font-size: 12px; padding: 6px 10px; border-bottom: 1px solid #dfe3ec; }
+.winter-eval-table td { padding: 6px 10px; border-bottom: 1px solid #eef0f6; white-space: nowrap; }
+.winter-eval-table tr.is-first td { border-top: 1px solid #c9cfdc; }
+.winter-eval-table td:first-child { font-weight: 600; }
+.winter-eval-note { margin: 0; font-size: 12px; color: #5b6476; }
+@media (max-width: 760px) { .winter-observed-grid { grid-template-columns: 1fr; } .winter-observed, .winter-eval { padding: 20px 16px; } .winter-rows span.is-mos { font-size: 8px; } }
+.winter-observed .winter-timeline-heading span, .winter-eval .winter-timeline-heading span { color: #5b6476; }
+.winter-grid-wrap.has-mos .winter-lead-label { top: 180px; }
