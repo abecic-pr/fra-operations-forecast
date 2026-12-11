@@ -1,2 +1,4 @@
 # Match the version recorded in the deployed wind-model manifests.
 scikit-learn==1.9.1
+# Reads the DWD radar composite (HDF5) for the winter-service layer.
+h5py>=3.10,<4

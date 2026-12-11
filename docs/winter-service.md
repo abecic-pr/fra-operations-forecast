@@ -1,0 +1,32 @@
+# Winter service layer (provisional extension)
+
+Requested by Philipp on 11 December 2026. This is a user-requested extension, not a deliverable of the challenge PDF. Fraport distinguishes the winter-service levels *leicht*, *mittel* and *schwer*. The service must be ordered at least 8 hours in advance.
+
+## Implemented
+
+- `fra_forecast/winter.py` runs during every refresh and writes `winter.json`. The API serves it at `/api/winter`, schema `winter-0.1`. `forecast.json` is unchanged.
+- **Snow forecast:** Open-Meteo hourly data, `models=icon_seamless` (ICON-D2, then ICON-EU), 48 h, point DWD 01420. The fields are temperature, dew point, precipitation (mm), snowfall (cm), snow depth (m), freezing level (m) and weather code. Units are checked. The wet-bulb temperature is derived from temperature and dew point (Stull 2011).
+- **Radar:**
+  - Source: DWD RADVOR RV composite, `https://opendata.dwd.de/weather/radar/composite/rv/`. It covers 5-minute precipitation at 1 km resolution, with an analysis and a nowcast to +120 min, delivered as HDF5. It requires `h5py`.
+  - Only provenance is stored: URL, fetch time and SHA-256. The roughly 4 MB file is not stored.
+  - Precipitation areas of at least 0.1 mm/h within 250 km of FRA become cells. Each cell has an outline, area, maximum and mean rate, distance and direction from the airport.
+  - One regional motion vector is estimated as the shift between the analysis and the +60 min nowcast. For each cell this gives an outline at +60 min and the time the cell would cover FRA. Arrivals after 120 min are linear extrapolation and are labelled as such.
+  - `airport_nowcast` gives the precipitation within 5 km of FRA in 5-minute steps for the next 2 h.
+- **Rule baseline (`winter_rules_v0_provisional`):** the thresholds are placeholders until Fraport's definitions are available.
+  - *schwer*: freezing precipitation, or at least 1 cm/h of snow.
+  - *mittel*: at least 0.3 cm/h of snow, or snow or sleet with at least 0.5 mm/h.
+  - *leicht*: light snow or sleet, precipitation at or below 0.5 °C, frost or ice risk (T ≤ 0 °C and dew-point spread ≤ 1 K), lying snow, or radar nowcast precipitation with a wet-bulb temperature ≤ 1.5 °C.
+  - Missing data gives `unknown`, never `none`.
+- **Ordering:** order by = the first hour at or above *mittel*, minus 8 h. The status is `order_by`, `too_late`, `no_order_needed` or `unknown`.
+- **Map:** the snowflake button, or "Snow radar & winter service" under Map layers.
+  - It draws the radar cells, their +60 min outlines and motion arrows above the wind overlay, so wind and snow are visible together.
+  - A label at the airport shows the level for the selected hour, next to the wind-speed label.
+  - A legend shows the radar time, the nearest cell, the next cell over FRA and the order status, and has a button to zoom out to the radar region.
+- **Model inputs:** every refresh appends the hourly inputs and radar features to `winter/features.jsonl`. This is a training-ready input log. It contains no labels.
+
+## Not implemented / open
+
+- **Probabilities stay `null`.** An ensemble (for example ICON-D2-EPS from `ensemble-api.open-meteo.com`, which this environment's network does not allow) would give member fractions. A calibrated probability also needs labels.
+- **No trained model.** It needs Fraport winter-service records with time, level and area as labels. Without them no accuracy can be reported. METAR SN/FZRA can serve as a proxy for snowfall, not for service orders.
+- **Precipitation type of radar cells:** each cell uses the airport's wet-bulb forecast, not a per-cell type. DWD's hydrometeor classification could replace this.
+- **Not checked with live data:** on 11 Dec 2026 Open-Meteo returned 429 (daily limit) for this environment. The snow-forecast parser is tested with fixtures. The live DWD radar was parsed successfully (about 51–61 cells, motion towards SE at about 60 km/h).

@@ -127,6 +127,10 @@ Test chronologically, with separate training, calibration and test sets, and pre
 
 The exact output for the jury (column names, test days, how the hour is labelled and the meaning of the RWY18 target) is not specified on the attached page. When joining with their dataset, this must be aligned; do not assume that one hour contains only one direction if a change occurred during it.
 
+## Winter service (extension)
+
+User-requested on 11 December 2026: `/api/winter` (`winter.json`, schema `winter-0.1`) holds a provisional rule baseline, DWD radar cells and the snow forecast. It is separate from `forecast.json`, which is unchanged. See `winter-service.md`.
+
 ## Out of scope for the first version
 
 UV index, apparent temperature, air quality, soil moisture, solar radiation, multi-month climate averages, and data on passengers, gates, baggage and finances are not a priority for this task. Radar, satellite images, details of all flights and several parallel commercial weather APIs add work before the key problem of actual labels is solved.

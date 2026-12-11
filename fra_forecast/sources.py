@@ -53,7 +53,7 @@ class SourceClient:
         self.attempts = attempts
         self.checks = []
 
-    def get(self, source, url, immutable=False):
+    def get(self, source, url, immutable=False, store=True):
         key = hashlib.sha256(url.encode()).hexdigest()[:20]
         folder = self.root / "raw" / source
         folder.mkdir(parents=True, exist_ok=True)
@@ -80,8 +80,9 @@ class SourceClient:
                     snapshot_key = f"{key}-{time.time_ns()}"
                     body_path = folder / f"{snapshot_key}.bin"
                     meta_path = folder / f"{snapshot_key}.json"
-                body_path.write_bytes(body)
-                write_json(meta_path, meta)
+                if store:  # large binaries (radar) keep provenance only: URL, time and hash
+                    body_path.write_bytes(body)
+                    write_json(meta_path, meta)
                 self.checks.append(meta)
                 return body, meta
             except (OSError, ValueError) as exc:

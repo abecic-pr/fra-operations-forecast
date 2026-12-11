@@ -12,6 +12,7 @@ dependencies = []
 
 [project.optional-dependencies]
 ml = ["scikit-learn>=1.5,<2"]
+winter = ["h5py>=3.10,<4", "numpy"]
 
 [project.scripts]
 fra-forecast = "fra_forecast.cli:main"

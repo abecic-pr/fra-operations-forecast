@@ -1,0 +1,391 @@
+"""Winter-service context for the next 48 h: snow fields, DWD radar cells and a rule baseline.
+
+User-requested extension (Philipp, 11 Dec 2026); not part of the challenge PDF.
+Everything here is provisional:
+- The service levels come from a hand-written rule (`RULESET`), not from Fraport's
+  definitions and not from a trained model. Probabilities stay null: no ensemble
+  and no Fraport winter-service labels are connected.
+- Radar cells come from the DWD RADVOR RV composite (observed precipitation plus a
+  2 h nowcast). Radar does not see precipitation type; the type shown for a cell is
+  the airport's forecast wet-bulb temperature, flagged as such.
+- Each refresh appends model inputs to winter/features.jsonl so a model can be
+  trained once real labels exist. No labels are created here.
+"""
+
+from datetime import datetime, timedelta
+import io
+import json
+import math
+from pathlib import Path
+import re
+import tarfile
+from urllib.parse import urlencode
+
+from .domain import UTC, iso, number, parse_time
+from .sources import LAT, LON, write_json
+
+RULESET = "winter_rules_v0_provisional"
+LEVELS = ("none", "leicht", "mittel", "schwer")
+ORDER_LEAD_HOURS = 8  # the winter service must be ordered at least 8 h ahead (Philipp)
+ORDER_LEVEL = "mittel"
+SNOW_FIELDS = "temperature_2m,dew_point_2m,precipitation,snowfall,snow_depth,freezing_level_height,weather_code"
+SNOW_UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "snowfall": "cm",
+              "snow_depth": "m", "freezing_level_height": "m"}
+RADAR_DIR = "https://opendata.dwd.de/weather/radar/composite/rv/"
+FRA = (50.0333, 8.5706)  # airport reference point; DWD station 01420 is 4 km west
+RADIUS_KM = 250
+RAIN_MM_H = 0.1  # lowest rate counted as a precipitation cell
+FREEZING_CODES = {56, 57, 66, 67}
+
+
+# --- Snow forecast (Open-Meteo, ICON seamless: D2 then EU) ---------------------------------
+
+def wet_bulb(temp, dew):
+    """Stull (2011) wet-bulb temperature from air temperature and dew point, both °C."""
+    if temp is None or dew is None:
+        return None
+    rh = 100 * math.exp(17.625 * dew / (243.04 + dew)) / math.exp(17.625 * temp / (243.04 + temp))
+    rh = min(100.0, max(5.0, rh))
+    value = (temp * math.atan(0.151977 * math.sqrt(rh + 8.313659)) + math.atan(temp + rh)
+             - math.atan(rh - 1.676331) + 0.00391838 * rh ** 1.5 * math.atan(0.023101 * rh) - 4.686035)
+    return round(min(temp, value), 2)
+
+
+def parse_snow_forecast(data, meta):
+    series, units = data.get("hourly", {}), data.get("hourly_units", {})
+    for field, unit in SNOW_UNITS.items():
+        if field in series and units.get(field) != unit:
+            raise ValueError(f"Unexpected unit for {field}: {units.get(field)}")
+    rows = []
+    for i, stamp in enumerate(series.get("time", [])):
+        value = lambda name: number(series.get(name, [None] * (i + 1))[i]) if i < len(series.get(name, [])) else None
+        temp, dew = value("temperature_2m"), value("dew_point_2m")
+        code = value("weather_code")
+        rows.append({"valid_time": iso(parse_time(stamp + "Z" if not stamp.endswith("Z") else stamp)),
+                     "source": "open_meteo", "model": "icon_seamless", "fetched_at": meta["fetched_at"],
+                     "available_at": meta["fetched_at"], "availability_basis": "retrieved_live",
+                     "temperature_c": temp, "dew_point_c": dew, "wet_bulb_c": wet_bulb(temp, dew),
+                     "precipitation_mm": value("precipitation"), "snowfall_cm": value("snowfall"),
+                     "snow_depth_m": value("snow_depth"), "freezing_level_m": value("freezing_level_height"),
+                     "weather_code": int(code) if code is not None else None})
+    return rows
+
+
+def snow_forecast(client):
+    params = {"latitude": LAT, "longitude": LON, "hourly": SNOW_FIELDS, "models": "icon_seamless",
+              "forecast_hours": 50, "timezone": "UTC"}
+    data, meta = client.json("forecast_snow", "https://api.open-meteo.com/v1/forecast?" + urlencode(params))
+    return parse_snow_forecast(data, meta)
+
+
+# --- Rule baseline ---------------------------------------------------------------------------
+
+def precip_type(row):
+    precip, wet, code = row.get("precipitation_mm"), row.get("wet_bulb_c"), row.get("weather_code")
+    if code in FREEZING_CODES:
+        return "freezing"
+    if (row.get("snowfall_cm") or 0) > 0 and (precip or 0) > 0:
+        return "snow" if wet is None or wet <= 0.5 else "mixed"
+    if precip is None or precip < 0.05:
+        return None
+    if wet is None:
+        return "unknown"
+    if wet <= 0.5:
+        return "snow"
+    if wet <= 1.5:
+        return "mixed"
+    return "freezing" if (row.get("temperature_c") or 9) < 0 else "rain"
+
+
+def service_level(row):
+    """Hand-written provisional rule; thresholds are placeholders until Fraport defines the levels."""
+    temp, dew, precip = row.get("temperature_c"), row.get("dew_point_c"), row.get("precipitation_mm") or 0
+    snow, depth = row.get("snowfall_cm") or 0, row.get("snow_depth_m") or 0
+    if temp is None and row.get("precipitation_mm") is None:
+        return "unknown", ["forecast_unavailable"]
+    kind = precip_type(row)
+    reasons = []
+    if kind == "freezing":
+        reasons.append("freezing_precipitation")
+    if snow >= 1.0:
+        reasons.append("heavy_snowfall")
+    if reasons:
+        return "schwer", reasons
+    if snow >= 0.3 or (kind in ("snow", "mixed") and precip >= 0.5):
+        return "mittel", ["moderate_snowfall"]
+    if kind in ("snow", "mixed"):
+        reasons.append("light_snowfall_or_sleet")
+    if temp is not None and temp <= 0.5 and precip >= 0.05 and kind not in ("snow", "mixed"):
+        reasons.append("precipitation_near_freezing")
+    if temp is not None and dew is not None and temp <= 0 and temp - dew <= 1.0:
+        reasons.append("frost_or_ice_risk")
+    if depth >= 0.01 and temp is not None and temp <= 1:
+        reasons.append("lying_snow")
+    return ("leicht", reasons) if reasons else ("none", [])
+
+
+def order_decision(hours, now):
+    target = LEVELS.index(ORDER_LEVEL)
+    if not hours or all(h["level"] == "unknown" for h in hours):
+        return {"status": "unknown", "level": None, "event_start": None, "order_by": None, "hours_left": None}
+    start = next((h for h in hours if h["level"] in LEVELS and LEVELS.index(h["level"]) >= target), None)
+    if start is None:
+        return {"status": "no_order_needed", "level": None, "event_start": None, "order_by": None, "hours_left": None,
+                "basis": f"no hour reaches '{ORDER_LEVEL}' within the forecast"}
+    begin = parse_time(start["valid_time"])
+    event = [h for h in hours if parse_time(h["valid_time"]) >= begin]
+    peak = max((h["level"] for h in event[:12] if h["level"] in LEVELS), key=LEVELS.index)
+    order_by = begin - timedelta(hours=ORDER_LEAD_HOURS)
+    left = (order_by - now).total_seconds() / 3600
+    return {"status": "order_by" if left > 0 else "too_late", "level": peak, "event_start": iso(begin),
+            "order_by": iso(order_by), "hours_left": round(left, 1),
+            "basis": f"first hour at or above '{ORDER_LEVEL}' minus {ORDER_LEAD_HOURS} h lead time; rule baseline"}
+
+
+# --- DWD radar (RADVOR RV composite, HDF5, 1 km polar stereographic) --------------------------
+
+A, B = 6378137.0, 6356752.3142451802
+E = math.sqrt(1 - (B / A) ** 2)
+LAT_TS, LON_0, X_0, Y_0 = math.radians(60), math.radians(10), 543196.83521776402, 3622588.8619310022
+
+
+def _t(phi):
+    s = math.sin(phi)
+    return math.tan(math.pi / 4 - phi / 2) / ((1 - E * s) / (1 + E * s)) ** (E / 2)
+
+
+_MC = math.cos(LAT_TS) / math.sqrt(1 - (E * math.sin(LAT_TS)) ** 2)
+_TC = _t(LAT_TS)
+
+
+def to_grid(lat, lon):
+    """Projected metres (x east, y north) on the DE1200 grid; (0, 0) is the centre of the top-left pixel."""
+    rho = A * _MC * _t(math.radians(lat)) / _TC
+    lam = math.radians(lon) - LON_0
+    return X_0 + rho * math.sin(lam), Y_0 - rho * math.cos(lam)
+
+
+def from_grid(x, y):
+    dx, dy = x - X_0, y - Y_0
+    t = math.hypot(dx, dy) * _TC / (A * _MC)
+    phi = math.pi / 2 - 2 * math.atan(t)
+    for _ in range(8):
+        s = math.sin(phi)
+        phi = math.pi / 2 - 2 * math.atan(t * ((1 - E * s) / (1 + E * s)) ** (E / 2))
+    return round(math.degrees(phi), 4), round(math.degrees(LON_0 + math.atan2(dx, -dy)), 4)
+
+
+def _hull(points):
+    points = sorted(set(points))
+    if len(points) < 3:
+        return points
+    cross = lambda o, a, b: (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    lower, upper = [], []
+    for p in points:
+        while len(lower) >= 2 and cross(lower[-2], lower[-1], p) <= 0:
+            lower.pop()
+        lower.append(p)
+    for p in reversed(points):
+        while len(upper) >= 2 and cross(upper[-2], upper[-1], p) <= 0:
+            upper.pop()
+        upper.append(p)
+    return lower[:-1] + upper[:-1]
+
+
+def _inside(point, polygon):
+    x, y, inside = point[0], point[1], False
+    for (x1, y1), (x2, y2) in zip(polygon, polygon[1:] + polygon[:1]):
+        if (y1 > y) != (y2 > y) and x < (x2 - x1) * (y - y1) / (y2 - y1) + x1:
+            inside = not inside
+    return inside
+
+
+def _compass(degrees):
+    return ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"][round(degrees % 360 / 22.5) % 16]
+
+
+def read_radar(tar_body):
+    """Frames {minutes: rate mm/h array (rows north to south)} and the composite time."""
+    import h5py
+    import numpy as np
+    frames, issued = {}, None
+    with tarfile.open(fileobj=io.BytesIO(tar_body)) as archive:
+        for member in archive.getmembers():
+            match = re.search(r"_(\d{8})_(\d{4})_(\d{3})-hd5$", member.name)
+            if not match:
+                continue
+            issued = datetime.strptime(match[1] + match[2], "%Y%m%d%H%M").replace(tzinfo=UTC)
+            with h5py.File(io.BytesIO(archive.extractfile(member).read()), "r") as h5:
+                what = h5["dataset1/data1/what"].attrs
+                if what["quantity"].decode() != "ACRR" or h5["where"].attrs["xscale"] != 1000.0:
+                    raise ValueError("Unexpected radar product")
+                raw = h5["dataset1/data1/data"][()].astype("float64")
+                rate = (raw * what["gain"] + what["offset"]) * 12  # 5-min accumulation -> mm/h
+                rate[(raw == what["nodata"]) | (raw == what["undetect"])] = 0
+                frames[int(match[3])] = np.clip(rate, 0, None)
+    if 0 not in frames:
+        raise ValueError("Radar archive has no analysis frame")
+    return frames, issued
+
+
+def radar_cells(frames, issued):
+    import numpy as np
+    rows, cols = frames[0].shape
+    fx, fy = to_grid(*FRA)
+    col0, row0 = int((fx + 500) // 1000), int((500 - fy) // 1000)
+    phi = math.radians(FRA[0])
+    scale = (A * _MC * _t(phi) / _TC) / (A * math.cos(phi) / math.sqrt(1 - (E * math.sin(phi)) ** 2))  # grid km per true km
+    r = RADIUS_KM
+    window = lambda a: a[row0 - r:row0 + r, col0 - r:col0 + r]
+    pool = lambda a: window(a).reshape(r, 2, r, 2).max(axis=(1, 3))  # 2 km cells
+    now = pool(frames[0])
+    # Regional motion from the nowcast itself: the shift that best maps t0 onto t+60 min.
+    motion = None
+    if 60 in frames and (now > RAIN_MM_H).sum() > 20:
+        a, b = np.log1p(now), np.log1p(pool(frames[60]))
+        corr = np.fft.irfft2(np.conj(np.fft.rfft2(a - a.mean())) * np.fft.rfft2(b - b.mean()), s=a.shape)
+        dy, dx = np.unravel_index(int(np.argmax(corr)), corr.shape)
+        dy, dx = (dy - r if dy > r // 2 else dy), (dx - r if dx > r // 2 else dx)
+        east, north = dx * 2.0 / scale, -dy * 2.0 / scale  # true km per hour
+        if math.hypot(east, north) <= 120:
+            motion = {"to_deg": round(math.degrees(math.atan2(east, north)) % 360), "speed_kmh": round(math.hypot(east, north)),
+                      "east_kmh": round(float(east), 1), "north_kmh": round(float(north), 1), "basis": "regional shift between radar analysis and +60 min nowcast"}
+    # Connected precipitation areas (8-neighbour) on the 2 km grid.
+    mask = now >= RAIN_MM_H
+    seen = np.zeros_like(mask)
+    cells = []
+    for i, j in zip(*np.nonzero(mask)):
+        if seen[i, j]:
+            continue
+        stack, members = [(i, j)], []
+        seen[i, j] = True
+        while stack:
+            y, x = stack.pop()
+            members.append((y, x))
+            for ny in (y - 1, y, y + 1):
+                for nx in (x - 1, x, x + 1):
+                    if 0 <= ny < r and 0 <= nx < r and mask[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        stack.append((ny, nx))
+        if len(members) < 8:
+            continue
+        values = np.array([now[y, x] for y, x in members])
+        # km offsets from the airport (east, north), cell centres on the 2 km grid
+        km = [((x * 2 + 1) - r, r - (y * 2 + 1)) for y, x in members]
+        hull = _hull([(round(e), round(n)) for e, n in km] + [(round(e) + s1, round(n) + s2) for e, n in km for s1, s2 in ((1, 1), (-1, -1))])
+        ce = sum(e for e, _ in km) / len(km)
+        cn = sum(n for _, n in km) / len(km)
+        distance = math.hypot(ce, cn) / scale
+        cell = {"area_km2": round(len(members) * 4 / scale ** 2), "max_mm_h": round(float(values.max()), 2), "mean_mm_h": round(float(values.mean()), 2),
+                "distance_km": round(distance), "bearing_deg": round(math.degrees(math.atan2(ce, cn)) % 360),
+                "centroid": from_grid(fx + ce * 1000, fy + cn * 1000),
+                "outline": [from_grid(fx + e * 1000, fy + n * 1000) for e, n in hull], "over_airport": _inside((0, 0), hull)}
+        cell["direction_from_airport"] = _compass(cell["bearing_deg"])
+        if motion:
+            step = (motion["east_kmh"] * scale, motion["north_kmh"] * scale)  # grid km per hour
+            cell["arrival"] = _arrival(hull, step)
+            cell["outline_plus_60min"] = [from_grid(fx + (e + step[0]) * 1000, fy + (n + step[1]) * 1000) for e, n in hull]
+        cells.append(cell)
+    cells.sort(key=lambda c: c["distance_km"])
+    nowcast = []
+    for minutes in sorted(frames):
+        near = frames[minutes][row0 - 5:row0 + 6, col0 - 5:col0 + 6]
+        nowcast.append({"valid_time": iso(issued + timedelta(minutes=minutes)), "lead_minutes": minutes,
+                        "max_mm_h_within_5km": round(float(near.max()), 2), "mean_mm_h_within_5km": round(float(near.mean()), 3)})
+    return {"cells": cells[:25], "cell_count": len(cells), "motion": motion, "airport_nowcast": nowcast}
+
+
+def _arrival(hull, step):
+    """First time the moving outline covers the airport (5 km buffer). >120 min is extrapolation."""
+    for minutes in range(0, 18 * 60 + 1, 15):
+        k = minutes / 60
+        moved = [(e + step[0] * k, n + step[1] * k) for e, n in hull]
+        if any(_inside((de, dn), moved) for de in (-5, 0, 5) for dn in (-5, 0, 5)):
+            return {"minutes": minutes, "basis": "radar_nowcast" if minutes <= 120 else "linear_extrapolation_beyond_nowcast"}
+    return None
+
+
+def latest_radar(client):
+    listing, _ = client.get("dwd_radar_rv_listing", RADAR_DIR, store=False)
+    names = sorted(set(re.findall(r'href="(composite_rv_\d{8}_\d{4}\.tar)"', listing.decode("utf-8", "replace"))))
+    if not names:
+        raise ValueError("No RV radar composite listed")
+    body, meta = client.get("dwd_radar_rv", RADAR_DIR + names[-1], store=False)
+    frames, issued = read_radar(body)
+    return {"status": "ok", "product": "DWD RADVOR RV composite (5 min precipitation, nowcast to +120 min)",
+            "url": meta["url"], "sha256": meta["sha256"], "fetched_at": meta["fetched_at"], "data_time": iso(issued),
+            "type_basis": "radar has no precipitation type; cells inherit the airport forecast wet-bulb type",
+            **radar_cells(frames, issued)}
+
+
+# --- Refresh ---------------------------------------------------------------------------------
+
+def build(now, snow_rows, radar):
+    first = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+    by_time = {row["valid_time"]: row for row in snow_rows}
+    nowcast = {}
+    for point in (radar or {}).get("airport_nowcast", []):
+        hour = iso(parse_time(point["valid_time"]).replace(minute=0) + timedelta(hours=1))
+        nowcast[hour] = max(nowcast.get(hour, 0), point["max_mm_h_within_5km"])
+    hours = []
+    for i in range(48):
+        stamp = iso(first + timedelta(hours=i))
+        row = dict(by_time.get(stamp, {"valid_time": stamp}))
+        level, reasons = service_level(row)
+        rate = nowcast.get(stamp)
+        kind = precip_type(row)
+        if rate is not None and rate >= RAIN_MM_H and level in ("none", "unknown") and row.get("wet_bulb_c") is not None and row["wet_bulb_c"] <= 1.5:
+            level, reasons = "leicht", reasons + ["radar_nowcast_precipitation"]
+            kind = "snow" if row["wet_bulb_c"] <= 0.5 else "mixed"
+        hours.append({"valid_time": stamp, "lead_time_hours": round((parse_time(stamp) - now).total_seconds() / 3600, 3),
+                      "level": level, "probability": None, "reason_codes": reasons, "precip_type": kind,
+                      "radar_nowcast_mm_h": rate, **{k: row.get(k) for k in (
+                          "temperature_c", "dew_point_c", "wet_bulb_c", "precipitation_mm", "snowfall_cm",
+                          "snow_depth_m", "freezing_level_m", "weather_code", "model")}})
+    first_type = next((h["precip_type"] for h in hours if h["precip_type"]), None) or (precip_type(hours[0]) if hours else None)
+    if radar and radar.get("cells") is not None:
+        wet = hours[0].get("wet_bulb_c") if hours else None
+        for cell in radar["cells"]:
+            cell["precip_type"] = ("snow" if wet <= 0.5 else "mixed" if wet <= 1.5 else "rain") if wet is not None else "unknown"
+    return {"schema_version": "winter-0.1", "airport_icao": "EDDF", "generated_at": iso(now),
+            "status": "provisional_rule_baseline", "method": "hand_written_rules_on_icon_forecast_plus_radar_nowcast",
+            "ruleset": RULESET, "probability_status": "unavailable_no_ensemble_and_no_fraport_labels",
+            "levels": list(LEVELS[1:]), "level_definitions": "placeholder thresholds; Fraport definitions not yet provided",
+            "order_lead_hours": ORDER_LEAD_HOURS, "order_level": ORDER_LEVEL,
+            "order": order_decision(hours, now), "hours": hours, "next_precip_type": first_type,
+            "radar": radar or {"status": "unavailable"},
+            "limitations": ["Service levels follow placeholder rules, not Fraport definitions or a trained model.",
+                            "Probabilities are null until an ensemble and Fraport winter-service records are connected.",
+                            "Radar cells use one regional motion vector; arrivals after 120 min are linear extrapolation.",
+                            "Precipitation type of radar cells is the airport's forecast wet-bulb type, not measured."]}
+
+
+def refresh_winter(root, client, now=None, progress=print):
+    now = now or datetime.now(UTC)
+    errors = []
+    try:
+        snow = snow_forecast(client)
+    except (OSError, ValueError, KeyError) as exc:
+        snow = []
+        errors.append({"source": "snow forecast", "error": str(exc)})
+    try:
+        radar = latest_radar(client)
+    except (OSError, ValueError, KeyError, ImportError) as exc:
+        radar = {"status": "unavailable", "error": str(exc)}
+        errors.append({"source": "DWD radar", "error": str(exc)})
+    for error in errors:
+        progress(f"  winter: {error['source']} unavailable: {error['error']}", flush=True)
+    result = build(now, snow, radar)
+    result["source_errors"] = errors
+    root = Path(root)
+    write_json(root / "winter.json", result)
+    if snow:
+        # Model inputs for later training; append-only, no labels.
+        features = {"issued_at": iso(now), "radar_data_time": radar.get("data_time"), "radar_motion": radar.get("motion"),
+                    "nearest_cell": {k: v for k, v in ((radar.get("cells") or [{}])[0]).items() if not k.startswith("outline")} or None,
+                    "hours": result["hours"]}
+        path = root / "winter" / "features.jsonl"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("a") as f:
+            f.write(json.dumps(features) + "\n")
+    return result

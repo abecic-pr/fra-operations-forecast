@@ -692,3 +692,26 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .wind-speed-card em { font-style: normal; color: #c7d5ce; font-size: 10.5px; }
 .wind-speed-card.is-missing { padding: 9px 13px; }
 @media (prefers-reduced-motion: no-preference) { .wind-speed-arrow { transition: transform .4s ease; } }
+
+/* Snow radar & winter service layer: sits above the wind overlay so both can be read together. */
+.snow-legend { position:absolute; z-index:3; bottom:200px; left:26px; width:260px; padding:15px 17px; border-radius:18px; box-sizing:border-box; }
+.snow-legend-heading { display:flex; align-items:center; gap:8px; font-size:12px; }
+.snow-legend-heading strong { font-weight:550; }
+.snow-legend-heading .wind-mode { margin-left:auto; color:#efe1af; font-size:9px; }
+.snow-glyph { color:#c9d6ff; font-size:14px; line-height:1; }
+.snow-types { display:flex; flex-wrap:wrap; gap:4px 10px; margin-top:11px; font-size:10px; color:#d6e0db; }
+.snow-types span { display:flex; align-items:center; gap:5px; }
+.snow-types i { width:10px; height:10px; border-radius:3px; }
+.snow-legend p { font-size:10.5px; line-height:1.4; margin:8px 0 0; color:#e6eee9; }
+.snow-legend .snow-error { color:#ffc7b0; }
+.snow-legend small { display:block; margin-top:9px; color:#bbccc2; font-size:9px; line-height:1.4; }
+.snow-region { margin-top:10px; border:1px solid #ffffff35; background:#ffffff12; color:#fff; border-radius:10px; padding:7px 11px; font-size:11px; cursor:pointer; }
+.snow-region:hover { background:#ffffff22; }
+.snow-marker { position:absolute; left:0; top:0; z-index:461; pointer-events:none; will-change:transform; }
+.snow-card { position:absolute; left:0; top:0; transform:translate(16px, -50%); display:flex; align-items:center; gap:10px; padding:9px 13px 9px 9px; border-radius:14px; background:#233330eb; border:1px solid #ffffff38; color:#fff; white-space:nowrap; box-shadow:0 6px 20px #07181455; font:500 11px/1.3 -apple-system,BlinkMacSystemFont,sans-serif; }
+.snow-card.is-missing { padding:9px 13px; }
+.snow-badge { display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:var(--snow-color); color:#10201d; font-size:17px; }
+.snow-card > span:last-child { display:grid; gap:1px; }
+.snow-card strong { font-size:17px; font-weight:650; }
+.snow-card em { font-style:normal; color:#c7d5ce; font-size:10.5px; }
+@media(max-width:900px) { .snow-legend { bottom:auto; right:18px; left:auto; top:176px; width:220px; padding:12px 14px; } }
