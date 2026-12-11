@@ -32,7 +32,10 @@ class PresentationTests(unittest.TestCase):
                                            ("/how-it-works/page.js", "text/javascript"),
                                            ("/how-it-works/hero.js", "text/javascript"),
                                            ("/how-it-works/airport-scene.js", "text/javascript"),
-                                           ("/how-it-works/week-scene.js", "text/javascript")]:
+                                           ("/how-it-works/week-scene.js", "text/javascript"),
+                                           ("/data-sources", "text/html"),
+                                           ("/data-sources/sources.css", "text/css"),
+                                           ("/data-sources/sources.js", "text/javascript")]:
                     with self.subTest(path=path):
                         status, mime, body = get(path)
                         self.assertEqual(status, 200)

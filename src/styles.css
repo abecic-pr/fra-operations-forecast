@@ -882,3 +882,4 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .winter-rules { background: #fff; border-radius: 22px; padding: 16px 22px; font-size: 13px; color: #33405c; line-height: 1.55; }
 .winter-rules summary { cursor: pointer; font-weight: 600; color: #0b1f4d; }
 @media (max-width: 760px) { .winter-sources-grid { grid-template-columns: 1fr; } .winter-rows { width: 50px; font-size: 10px; } .winter-timeline { padding: 20px 16px; } .winter-ticks span:nth-child(even) { display: none; } .winter-hero { padding: 24px; } }
+.dashboard-footer .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }

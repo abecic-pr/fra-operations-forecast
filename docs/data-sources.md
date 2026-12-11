@@ -1,5 +1,7 @@
 # Data sources for forecasting the Frankfurt Airport operating direction
 
+The app's public summary of every source in use, its status and its limitations is the page `/data-sources` (linked from the dashboard footer and the ML page). It is generated from `scripts/build_sources_page.py`; edit the list there and rerun the script.
+
 Researched on 30 October 2026. This is a data specification for the FraAlliance hackathon; it does not propose a UI or implement a model. The list covers the most relevant public sources, archives and commercial alternatives found. It cannot be guaranteed to be an exhaustive list of all online services.
 
 ## Recommendation for the first version
