@@ -94,7 +94,7 @@ The archive cannot give more years: values are filled from about March 2024. The
   - `hours[].ml.p_winter_precip` stays snow-pp-v1.
 - **Lead times are approximate:** day 0 ≈ 0–3 h, day 1 ≈ 24–27 h, day 2 ≈ 48–51 h. Run publication delays are not checked.
 
-## Forecast-trained model `snow-mos-v3` (12 Dec 2026, built, training on the Mac pending)
+## Forecast-trained model `snow-mos-v3` (12 Dec 2026, trained on Philipp's Mac; live once the JSON files are committed)
 
 `fra_forecast/snow_mos_v3.py` builds the round-1 experiment variant `both`. That variant beat snow-mos-v2 at FRA on Brier skill and best-threshold CSI at every lead (see the experiments below).
 - **Inputs:** snow-mos-v2's ICON block features, plus:
@@ -112,6 +112,31 @@ The archive cannot give more years: values are filled from about March 2024. The
   The run reuses the cached Previous Runs months from the experiments, plus Météo-France at FRA, which was cached by the v2 run.
 - **Live:** `refresh_winter` also fetches GFS and ECMWF from `api.open-meteo.com` (`forecast_other_models`, 56 h). `winter.build` uses snow-mos-v3 when `snow-mos-v3.json` exists, otherwise snow-mos-v2. If the GFS or ECMWF request fails, v3 still runs, with those flags at 0. This is recorded in `ml.window_model.other_models_available`.
 - **Tested here:** the unit tests include a check that the same forecast hours give the same feature vector in training and live. A synthetic dry run of the build passed. The live GFS/ECMWF request could not be tested in this environment (Open-Meteo returned 429); its parser is tested with a fixture.
+- **Training run on 12 Dec 2026:** the trained model reproduces the experiment's `both` variant exactly.
+  - Scores at FRA, leave one winter out, BSS for day 0 / 1 / 2:
+
+    | | BSS | Best-threshold CSI |
+    |---|---|---|
+    | snow-mos-v3 | 0.415 / 0.399 / 0.341 | 0.509 / 0.419 / 0.371 (thresholds 0.20 / 0.25 / 0.25) |
+    | snow-mos-v2 | 0.306 / 0.301 / 0.258 | 0.300 / 0.319 / 0.341 |
+
+  - BSS per winter:
+
+    | Winter | BSS day 0 / 1 / 2 |
+    |---|---|
+    | 2024/25 | 0.366 / 0.203 / 0.213 |
+    | 2025/26 | 0.460 / 0.573 / 0.436 |
+    | 2026/27 (7 events) | 0.385 / 0.343 / 0.439 |
+
+  - On the comparators' own blocks, v3 now also beats their yes/no on CSI. GFS and ECMWF are also inputs to v3.
+
+    | Day | Model compared | Blocks | v3 CSI | Model's CSI |
+    |---|---|---|---|---|
+    | 0 | ECMWF | 873 | 0.556 | 0.409 |
+    | 0 | GFS | 1656 | 0.520 | 0.371 |
+    | 1 | GFS | — | 0.431 | 0.360 |
+    | 2 | GFS | — | 0.369 | 0.288 |
+
 - **Caveat:** v3 was chosen as the best of six variants on the same test winters, so the gain on new winters is likely a little smaller. Bootstrap intervals come from `snow-mos-v3-blocks.json`.
 
 ## Training experiments for the 6-hour model (12 Dec 2026, run on Philipp's Mac)
@@ -169,7 +194,7 @@ The inputs are correlated, so the sign of a single coefficient should not be ove
 
 **Status (updated):** built as `snow_mos_v3.py`, see above; it goes live once `snow-mos-v3.json` is trained and committed. Previously: a candidate snow-mos-v3, not implemented live. Going live needs live GFS and ECMWF fetches in the forecast path and a v3 model export. The live model is still snow-mos-v2.
 
-### Round 2: what makes snow-mos-v3 better (code ready, run pending)
+### Round 2: what makes snow-mos-v3 better (run on 12 Dec 2026)
 
 `python -m fra_forecast.snow_mos_exp --data-dir data --round 2` writes `snow-mos-experiments-2.json` and `-2-blocks.json`. It uses the same leave-one-winter-out test at FRA as round 1.
 - `v3`: snow-mos-v3 as trained (the reference).
@@ -178,6 +203,23 @@ The inputs are correlated, so the sign of a single coefficient should not be ove
 - `v3_t850_obs`: both additions.
 - `v3_c03`: stronger regularisation (C = 0.3).
 - `v3_avg`: the mean of logistic regression and gradient boosting.
+
+Result:
+- The archive does not serve ICON `temperature_850hPa`: the request returned HTTP 400, so `v3_t850` and `v3_t850_obs` were skipped.
+
+| Variant | Day 0 BSS / CSI | Day 1 BSS / CSI | Day 2 BSS / CSI | Worst-winter BSS |
+|---|---|---|---|---|
+| v3 | 0.415 / 0.509 | 0.399 / 0.419 | 0.341 / 0.371 | 0.203 |
+| v3_obs | **0.504 / 0.565** | 0.399 / 0.414 | 0.344 / 0.366 | 0.206 |
+| v3_c03 | 0.420 / 0.495 | 0.401 / 0.415 | 0.342 / 0.369 | 0.203 |
+| v3_avg | 0.458 / 0.546 | 0.401 / 0.431 | 0.333 / 0.365 | 0.187 |
+
+Reading:
+- Persistence helps only at the shortest lead, where it carries information: day-0 BSS rises from 0.42 to 0.50.
+- Days 1–2 stay within noise, as expected, because the feature is 0 there.
+- It does not help the 8-h order decision.
+- Using it live needs an observation that matches the training label (DWD 01420 hourly present weather). The live 10-min station data or the METAR differ from that label source; this is not implemented.
+- Regularisation and the logistic/boosting average bring no consistent gain. The average is worse at day 2 and in the worst winter.
 
 The same rule applies: a variant replaces snow-mos-v3 only if it beats v3 on BSS and CSI at every lead, and only by a margin that is not just the luck of picking the best of six.
 
