@@ -238,6 +238,30 @@ Reading:
 
 The same rule applies: a variant replaces snow-mos-v3 only if it beats v3 on BSS and CSI at every lead, and only by a margin that is not just the luck of picking the best of six.
 
+## Archive probe and 6–12 h lead training (12 Dec 2026, code ready, run pending)
+
+Why: snow-mos-v3 learned only from the newest run (≈0–3 h) and the runs 1 and 2 days earlier (≈24 h, ≈48 h). The winter service is ordered about 8 h ahead, and that lead is not measured yet.
+
+1. `python -m fra_forecast.archive_probe --data-dir data` checks how far back Open-Meteo's archives go at FRA.
+   - Archives: Single Runs (`icon_d2`, `icon_eu`, `ecmwf_ifs025`, `gfs_global`), Historical Forecast and Previous Runs.
+   - It binary-searches for the first day with data and spot-checks 15 Dec and 15 Jan of each winter for gaps.
+   - For single runs it also reports the run hours, the forecast length, the variables served and whether several stations fit in one request.
+   - It writes `data/archive-probe.json`, including an estimate of how many requests the lead training needs. Roughly 100–200 requests in total.
+   - This environment could not run it: Open-Meteo returned 429, and the Historical Forecast host is not allowed here.
+2. `python -m fra_forecast.snow_mos_lead --data-dir data [--stations 10] [--no-other-models]` builds training rows from single ICON runs.
+   - **Runs and blocks:** ICON runs at 00/06/12/18 UTC in the cold months, all stations in one request per run. The blocks start 6, 12 and 18 h after the run.
+   - **Issue time:** run time + 2 h for ICON-D2 or + 3 h for ICON-EU. The blocks therefore start about 4, 10 and 16 h after issue.
+   - **GFS and ECMWF:** taken from the latest run that was usable at the issue time (assumed delays: GFS 5 h, ECMWF 7 h). ECMWF is used only within 12 h, as live.
+   - **Features:** v3's own code path. A unit test checks that a single-run row and the live path give the same vector.
+   - **Test:** leave one winter out at FRA.
+     - `v3`: today's model, scored at the new leads.
+     - `v3_lead`: v3 plus the single-run rows of the other winters.
+     - Both are scored on the same blocks, next to ICON snowfall yes/no and the rule baseline.
+     - The run also reports whether `v3_lead` changes v3's skill at 0–3 h, 24 h and 48 h.
+   - **Output:** `fra_forecast/models/snow-mos-lead-evaluation.json` and `-blocks.json`. The live model is not changed.
+   - **Request budget:** this needs many runs. It reads the model and first day from the probe file, and fetched runs are cached. A run stopped by the rate limit resumes with the same command. `--stations 10` reduces the calls.
+   - Publication delays are assumed, not logged; the evaluation records them.
+
 ## Not implemented / open
 
 - **Probabilities stay `null`.** An ensemble (for example ICON-D2-EPS from `ensemble-api.open-meteo.com`, which this environment's network does not allow) would give member fractions. A calibrated probability also needs labels.
