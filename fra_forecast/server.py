@@ -14,7 +14,9 @@ from .verification import comparison_payload, remember_forecast
 from .wind_ml import MODEL_VERSION
 
 
-def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None):
+def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, serve_stale_seconds=3600, refresh_wait_seconds=240, aircraft_fetch=None):
+    if aircraft_fetch is None:
+        from .aircraft import fetch_url as aircraft_fetch
     data_dir = Path(data_dir)
     presentation = Path(__file__).parent / "presentation"
     refresh_lock = threading.Lock()
@@ -26,12 +28,25 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None):
         "/how-it-works": (presentation / "index.html", "text/html; charset=utf-8"),
         "/how-it-works/": (presentation / "index.html", "text/html; charset=utf-8"),
         "/how-it-works/style.css": (presentation / "style.css", "text/css; charset=utf-8"),
+        "/data-sources": (presentation / "sources.html", "text/html; charset=utf-8"),
+        "/data-sources/": (presentation / "sources.html", "text/html; charset=utf-8"),
+        "/data-sources/sources.css": (presentation / "sources.css", "text/css; charset=utf-8"),
+        "/data-sources/sources.js": (presentation / "sources.js", "text/javascript; charset=utf-8"),
         "/how-it-works/page.js": (presentation / "page.js", "text/javascript; charset=utf-8"),
         "/how-it-works/hero.js": (presentation / "hero.js", "text/javascript; charset=utf-8"),
         "/how-it-works/airport-scene.js": (presentation / "airport-scene.js", "text/javascript; charset=utf-8"),
         "/how-it-works/week-scene.js": (presentation / "week-scene.js", "text/javascript; charset=utf-8"),
         "/api/traffic": (data_dir / "traffic.json", "application/json"),
         "/api/forecast": (data_dir / "forecast.json", "application/json"),
+        "/api/winter": (data_dir / "winter.json", "application/json"),
+        "/api/winter-field": (data_dir / "winter-field.json", "application/json"),
+        "/api/winter-evaluation": (data_dir / "winter-evaluation.json", "application/json"),
+        # Snow model: coefficients and evaluation are committed with the code, not in the data directory.
+        "/api/winter-model": (Path(__file__).resolve().parent / "models" / "snow-pp-v1-evaluation.json", "application/json"),
+        # The live 6-hour model's evaluation: snow-mos-v3 once trained, else snow-mos-v2.
+        "/api/winter-model-mos": (next((p for p in (Path(__file__).resolve().parent / "models" / f"snow-mos-{v}-evaluation.json"
+                                                    for v in ("v3", "v2")) if p.exists()),
+                                       Path(__file__).resolve().parent / "models" / "snow-mos-v2-evaluation.json"), "application/json"),
         "/api/sources": (data_dir / "sources.json", "application/json"),
         "/api/model-metrics": (data_dir / "models" / MODEL_VERSION / "metrics.json", "application/json"),
         "/api/runway18/departures": (data_dir / "runway18-departures.json", "application/json"),
@@ -62,8 +77,13 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None):
         def do_GET(self):
             if urlsplit(self.path).path == "/api/forecast" and refresh_after_seconds is not None:
                 snapshot = data_dir / "forecast.json"
-                stale = lambda: not snapshot.exists() or time.time() - snapshot.stat().st_mtime > refresh_after_seconds
-                if stale() and refresh_lock.acquire(blocking=not snapshot.exists()):
+                age = lambda: time.time() - snapshot.stat().st_mtime if snapshot.exists() else float("inf")
+                stale = lambda: age() > refresh_after_seconds
+                # A snapshot older than serve_stale_seconds (e.g. the packaged bundle after a cold
+                # start) no longer covers the next 48 h, and serverless hosts freeze background
+                # threads after the response, so such a snapshot is refreshed before answering.
+                wait = age() > serve_stale_seconds
+                if stale() and refresh_lock.acquire(timeout=refresh_wait_seconds if wait else 0):
                     def update():
                         try:
                             if stale():
@@ -72,12 +92,29 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None):
                             self.log_error("Automatic refresh failed: %s", exc)
                         finally:
                             refresh_lock.release()
-                    # Cold-start requests wait for the first snapshot; later visitors get the saved
-                    # one at once while it refreshes, and the dashboard's 30 s poll picks up the update.
-                    if snapshot.exists():
-                        threading.Thread(target=update, daemon=True).start()
-                    else:
+                    # Mildly stale snapshots are served at once while one refresh runs behind;
+                    # the dashboard's 30 s poll picks up the update.
+                    if wait:
                         update()
+                    else:
+                        threading.Thread(target=update, daemon=True).start()
+            if urlsplit(self.path).path == "/api/winter" and refresh_after_seconds is not None:
+                # Serverless instances start without winter.json; its refresh takes seconds,
+                # so it runs before answering instead of waiting for a full forecast refresh.
+                winter_file = data_dir / "winter.json"
+                if (not winter_file.exists() or time.time() - winter_file.stat().st_mtime > refresh_after_seconds) \
+                        and refresh_lock.acquire(timeout=60):
+                    try:
+                        from .sources import SourceClient
+                        from .winter import refresh_winter
+                        refresh_winter(data_dir, SourceClient(data_dir), progress=lambda *a, **k: None)
+                    except (OSError, ValueError, KeyError) as exc:
+                        self.log_error("Winter refresh failed: %s", exc)
+                    finally:
+                        refresh_lock.release()
+            if urlsplit(self.path).path == "/api/aircraft":
+                from . import aircraft
+                return self.send_json(200, aircraft.snapshot(data_dir, aircraft_fetch))
             if urlsplit(self.path).path == '/api/weather-bot/status':
                 return self.send_json(200, weather_bot.status())
             if urlsplit(self.path).path == '/api/weather-bot/preview':

@@ -91,6 +91,52 @@ class HostingTests(unittest.TestCase):
                 server.server_close()
                 worker.join()
 
+    def test_outdated_snapshot_is_refreshed_before_answering(self):
+        # A packaged bundle keeps its build-time mtime; serving it would show a past 48 h window,
+        # and serverless hosts freeze background threads, so the refresh must finish first.
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot = Path(folder) / "forecast.json"
+            snapshot.write_text('{"source": "old bundle"}')
+            os.utime(snapshot, (1, 1))
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(folder, refresh_after_seconds=600))
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            def refresh(root, **kwargs):
+                (root / "forecast.json").write_text('{"source": "fresh"}')
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            try:
+                with patch("fra_forecast.server.refresh", side_effect=refresh) as fetch:
+                    connection.request("GET", "/api/forecast")
+                    response = connection.getresponse()
+                    self.assertEqual((response.status, json.loads(response.read())), (200, {"source": "fresh"}))
+                    fetch.assert_called_once()
+            finally:
+                connection.close()
+                server.shutdown()
+                server.server_close()
+                worker.join()
+
+    def test_missing_winter_file_is_built_before_answering(self):
+        # A new serverless instance has no winter.json; it must not answer 404 until a full refresh.
+        with tempfile.TemporaryDirectory() as folder:
+            server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(folder, refresh_after_seconds=600))
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            def build(root, client, **kwargs):
+                (Path(root) / "winter.json").write_text('{"schema_version": "winter-0.1"}')
+            connection = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            try:
+                with patch("fra_forecast.winter.refresh_winter", side_effect=build) as fetch:
+                    connection.request("GET", "/api/winter")
+                    response = connection.getresponse()
+                    self.assertEqual((response.status, json.loads(response.read())), (200, {"schema_version": "winter-0.1"}))
+                    fetch.assert_called_once()
+            finally:
+                connection.close()
+                server.shutdown()
+                server.server_close()
+                worker.join()
+
     def test_packaging_excludes_secrets_and_training_files(self):
         with tempfile.TemporaryDirectory() as folder:
             source, target = Path(folder) / "source", Path(folder) / "bundle"
@@ -136,7 +182,8 @@ class HostingTests(unittest.TestCase):
                 with patch("fra_forecast.server.refresh", return_value={"refreshed": True}) as refresh:
                     self.assertEqual(request("GET", "/api/forecast")[0], 200)
                     refresh.assert_not_called()
-                    os.utime(snapshot, (1, 1))
+                    twenty_minutes_ago = time.time() - 1200
+                    os.utime(snapshot, (twenty_minutes_ago, twenty_minutes_ago))
                     started = time.monotonic()
                     self.assertEqual(request("GET", "/api/forecast")[0], 200)  # stale: served now, refreshed behind
                     wait_for(refresh)

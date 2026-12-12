@@ -127,8 +127,28 @@ Test chronologically, with separate training, calibration and test sets, and pre
 
 The exact output for the jury (column names, test days, how the hour is labelled and the meaning of the RWY18 target) is not specified on the attached page. When joining with their dataset, this must be aligned; do not assume that one hour contains only one direction if a change occurred during it.
 
+## Winter service (extension)
+
+User-requested on 11 December 2026: `/api/winter` (`winter.json`, schema `winter-0.1`) holds a provisional rule baseline, DWD radar cells and the snow forecast. It is separate from `forecast.json`, which is unchanged. See `winter-service.md`.
+
+Additions on 11 Dec 2026, all additive (`winter-0.1` readers keep working):
+- `hours[]`: `t850_c`, `t925_c`, `surface_temp_c` (°C, nullable), `warm_layer` (bool or null), `mosmix` (`t2m_c`, `dew_c`, `t5cm_c`, `precip_mm`, `snow_equiv_mm`, `p_precip`, `p_solid`, `p_freezing`, `p_fog` in %; null if missing).
+- Top level: `mosmix` (`issued_at`, `station`, `url`, `fetched_at`, `sha256`) and `observed` (`metar`, `metar_last_24h[]` with `time`, `wx`, `raw`, `temp_c`, `dew_c`, `winter_weather`, `snow`, `freezing`; `station` with `latest` {`time`, `t2m_c`, `t5cm_c`, `rh_pct`, `dew_c`, `precip_mm`} and `status`).
+- `hours[].ml` (12 Dec 2026): `{p_winter_precip, p_precip, p_winter_if_precip}` (0–1) or null when an input is missing. Top-level `ml`: `model_version`, `status`, `target`, `target_kind` (`observed_weather_event_not_service_order`), `formula`, `created_at`. `/api/winter-model` serves `fra_forecast/models/snow-pp-v1-evaluation.json`. When `snow-mos-v2.json` exists, `hours[].ml` also has `p_winter_6h` (0–1, winter precipitation within the 6 h from that hour) and `model_6h`, and top-level `ml.window_model` is `{model_version, target, best_threshold, created_at}`; otherwise those are null or absent. `/api/winter-model-mos` serves `snow-mos-v2-evaluation.json` (404 until trained).
+- Added on 12 Dec 2026 for snow-mos-v3 (additive; no existing field changed):
+  - `hours[].cloud_cover_pct` gives ICON cloud cover in %.
+  - When `snow-mos-v3.json` exists, `hours[].ml.model_6h` is `snow-mos-v3`.
+  - `ml.window_model.other_models_available` is then `{gfs, ecmwf, ecmwf_max_lead_hours}`: whether the live GFS and ECMWF forecasts arrived. Otherwise it is null.
+  - `/api/winter-model-mos` then serves `snow-mos-v3-evaluation.json`. It has the same format as v2's evaluation, and its comparators include GFS and ECMWF, which are also inputs.
+- `/api/winter-field` (`winter-field-0.1`): `times[]`, `points[]` {`lat`, `lon`, `t2m_c[]`, `wet_bulb_c[]`, `precip_mm[]`, `snowfall_cm[]`}.
+- `/api/winter-evaluation` (`winter-evaluation-0.1`): `label`, `label_kind`, `coverage`, `models`, `leads` {"1"|"6"|"24": {model: {n, events, hits, misses, false_alarms, pod, far, csi, brier, bss_vs_climatology}}}, `warning`.
+
 ## Out of scope for the first version
 
 UV index, apparent temperature, air quality, soil moisture, solar radiation, multi-month climate averages, and data on passengers, gates, baggage and finances are not a priority for this task. Radar, satellite images, details of all flights and several parallel commercial weather APIs add work before the key problem of actual labels is solved.
 
 If time is limited: **DWD wind + gusts, METAR, archived ICON runs, observed OD and status/use of 18, derived components, 48 hourly predictions, change time and data quality** make up a minimal meaningful set.
+
+## Live aircraft (`/api/aircraft`, schema aircraft-0.1)
+
+`generated_at`, `source` {name, url, licence, fetched_at, status, error?}, `radius_nm`, `board_generated_at`, `aircraft[]` with `hex`, `callsign`, `registration`, `aircraft_type`, `latitude`, `longitude`, `altitude_ft` (null on ground), `on_ground`, `ground_speed_kt`, `track_deg`, `vertical_rate_fpm`, `observed_at`, `board_flight` {id, number, operation, airport, at, time_basis} or null, and `limitations`. Live, cached 10 s, not stored. See docs/airport-traffic.md.

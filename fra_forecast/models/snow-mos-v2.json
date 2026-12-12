@@ -1,0 +1,106 @@
+{
+  "model_version": "snow-mos-v2",
+  "created_at": "2026-12-12T08:54:07Z",
+  "status": "provisional",
+  "target": "winter precipitation (snow, sleet, graupel, ice pellets, freezing drizzle/rain) in the next 6 hours at the station",
+  "target_kind": "observed_weather_event_not_service_order",
+  "formula": "logistic regression on 6-h block features of the ICON forecast, incl. snow-pp-v1 hourly probabilities; trained on archived forecasts 0-2 days ahead at 25 DWD stations",
+  "model": {
+    "mean": [
+      -4.34376,
+      0.041589,
+      0.216108,
+      0.134369,
+      0.140351,
+      0.008372,
+      3.717783,
+      4.659943,
+      1.083333
+    ],
+    "scale": [
+      2.980842,
+      0.150783,
+      0.480632,
+      0.296303,
+      0.274793,
+      0.070966,
+      4.436337,
+      4.496148,
+      0.766032
+    ],
+    "coef": [
+      4.552454,
+      0.285715,
+      -0.99774,
+      0.145964,
+      -0.42455,
+      0.11488,
+      2.283054,
+      -2.39555,
+      -0.017832
+    ],
+    "intercept": -7.79586,
+    "C": 1.0,
+    "features": [
+      "logit_pp_any",
+      "pp_max_wet_type",
+      "log_p_sum",
+      "log_p_max",
+      "wet_fraction",
+      "icon_snow_fraction",
+      "tw_min",
+      "tw_mean",
+      "lead_days"
+    ]
+  },
+  "best_threshold": {
+    "0": 0.25,
+    "1": 0.3,
+    "2": 0.2
+  },
+  "block_hours": 6,
+  "depends_on": "snow-pp-v1",
+  "fit": "fitted on all blocks of all stations; scores come from leave-one-winter-out models",
+  "sources": [
+    {
+      "url": "https://previous-runs-api.open-meteo.com/v1/forecast",
+      "model": "icon_seamless",
+      "from": "2024-02-01",
+      "stations": [
+        "01420",
+        "07341",
+        "01580",
+        "05906",
+        "01639",
+        "07412",
+        "13674",
+        "07410",
+        "00161",
+        "05705",
+        "02597",
+        "03761",
+        "04177",
+        "03362",
+        "00603",
+        "05029",
+        "02171",
+        "02667",
+        "04336",
+        "05100",
+        "04928",
+        "03098",
+        "15207",
+        "00460",
+        "04931"
+      ]
+    },
+    {
+      "dwd": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/hourly/",
+      "products": [
+        "ww",
+        "td",
+        "rr"
+      ]
+    }
+  ]
+}

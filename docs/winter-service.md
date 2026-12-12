@@ -1,0 +1,233 @@
+# Winter service layer (provisional extension)
+
+Requested by Philipp on 11 December 2026. This is a user-requested extension, not a deliverable of the challenge PDF. Fraport distinguishes the winter-service levels *leicht*, *mittel* and *schwer*. The service must be ordered at least 8 hours in advance.
+
+## Implemented
+
+- `fra_forecast/winter.py` runs during every refresh and writes `winter.json` (compact JSON, about 120 KB). The API serves it at `/api/winter`, schema `winter-0.1`. `forecast.json` is unchanged.
+- **Snow forecast:** Open-Meteo hourly data, `models=icon_seamless` (ICON-D2, then ICON-EU), 48 h, point DWD 01420. The fields are temperature, dew point, precipitation (mm), snowfall (cm), snow depth (m), freezing level (m) and weather code. Units are checked. The wet-bulb temperature is derived from temperature and dew point (Stull 2011).
+- **Radar:**
+  - Source: DWD RADVOR RV composite, `https://opendata.dwd.de/weather/radar/composite/rv/`. It covers 5-minute precipitation at 1 km resolution, with an analysis and a nowcast to +120 min, delivered as HDF5. It requires `h5py`.
+  - Only provenance is stored: URL, fetch time and SHA-256. The roughly 4 MB file is not stored.
+  - Precipitation areas of at least 0.1 mm/h anywhere in the composite (Germany and its borders) become cells, on a 4 km pooled grid (minimum 32 km²). The 150 nearest cells are sent; each timeline frame keeps its 60 largest. Each cell has an outline, area, maximum and mean rate, distance and direction from the airport.
+  - One regional motion vector is estimated as the shift between the analysis and the +60 min nowcast. For each cell this gives an outline at +60 min and the time the cell would cover FRA. Arrivals after 120 min are linear extrapolation and are labelled as such.
+  - `airport_nowcast` gives the precipitation within 5 km of FRA in 5-minute steps for the next 2 h.
+- **Rule baseline (`winter_rules_v0_provisional`):** the thresholds are placeholders until Fraport's definitions are available.
+  - *schwer*: freezing precipitation, or at least 1 cm/h of snow.
+  - *mittel*: at least 0.3 cm/h of snow, or snow or sleet with at least 0.5 mm/h.
+  - *leicht*: light snow or sleet, precipitation at or below 0.5 °C, frost or ice risk (T ≤ 0 °C and dew-point spread ≤ 1 K), lying snow, or radar nowcast precipitation with a wet-bulb temperature ≤ 1.5 °C.
+  - Missing data gives `unknown`, never `none`.
+- **Ordering:** order by = the first hour at or above *mittel*, minus 8 h. The status is `order_by`, `too_late`, `no_order_needed` or `unknown`.
+- **Map, split screen:** the snowflake button, or "Snow radar & winter service" under Map layers, opens a split screen. The design was agreed in the canvas first.
+  - The left half keeps the airport map with the wind overlay. A label at the airport shows the winter-service level for the selected hour, next to the wind-speed label. A legend shows the level, the order status and the radar nowcast at the airport.
+  - The right half is a second map of the region. It shows the radar cells, their +60 min outlines and motion arrows, and FRA. It has a header with the radar time, the cell count and the motion, plus ✕ to close.
+  - A sheet at the bottom lists the three most relevant cells, sorted by arrival at FRA and then by distance.
+  - **Time slider:** play, step and a range from −60 to +120 min in 15-minute steps. Past frames (−60…−15 min) are measured DWD RADOLAN RY composites (`https://opendata.dwd.de/weather/radar/radolan/ry/`, RATE mm/h, same 1 km grid, about 85 KB each; only provenance is stored). +15…+120 min are the RV nowcast. "Now" shows the full cell view with motion; other steps show that frame's cells only. Labels say *Measured* or *Nowcast*. Data: `radar.timeline[]` with `minutes`, `valid_time`, `kind`, `cell_count` and up to 30 `cells` per frame (outline at 3 decimals). A missing RY frame is skipped, not filled.
+  - The right map shows Germany (Natural Earth 1:50m outline, public domain, `public/data/germany.geojson`); everything outside is darkened.
+  - The split is resizable: drag the yellow handle (22–78 %), use the arrow keys on it, or double-click to reset to 50 %.
+  - On screens up to 900 px wide, the two halves are stacked and the handle drags vertically.
+- **Dashboard tab "Winter service"** (`#winter`, design from the canvas): next order with deadline countdown, events (contiguous hours ≥ light, deadline = first hour ≥ moderate − 8 h), a 48 h timeline per level with the +8 h order limit, the selected hour's drivers, data sources with live status, and the proposed source weighting. Probability shows "—": the rule baseline gives no calibrated probability. The weighting bars are a labelled proposal and do not feed the rule baseline.
+- **More data, connected 11 Dec 2026** (`fra_forecast/winter_sources.py`). Every source is optional: if one fails, the rest still run and the failure is noted.
+  - **DWD MOSMIX_L 10637** (KMZ, latest run): T, dew point, 5 cm T, precipitation and the probabilities of precipitation (wwP), solid (wwS), freezing (wwZ) and fog (wwF). Kelvin → °C; "-" → null. Stored per hour as `hours[].mosmix`; issue time, URL and hash in `mosmix`. It is DWD's forecast, shown and scored as a **benchmark**, not as our model.
+  - **ICON profile:** `temperature_850hPa`, `temperature_925hPa` and `soil_temperature_0cm` from the same icon_seamless request → `t850_c`, `t925_c`, `surface_temp_c`, `warm_layer` (max of T925/T850 > 0.5 °C over a ground ≤ 0 °C). New rule codes: `freezing` type with precipitation ≥ 0.05 mm and a warm layer at T ≤ 1 °C; `hoar_frost_on_surface` (ground ≤ 0 °C and dew point ≥ ground); `refreezing_wet_surface`.
+  - **Observed** (`observed` in `winter.json`): latest METAR with parsed present-weather flags (VC ignored), METARs of the last 24 h, and the DWD 10-minute `now` data of 01420 (T 2 m, T 5 cm, humidity, dew point, precipitation), marked `provisional_not_quality_controlled`.
+  - **METAR log:** AWC returns about the last 15 days; refreshes merge them into the append-only `winter/metar.jsonl`.
+  - **Regional field** (`winter-field.json`, `/api/winter-field`, schema `winter-field-0.1`): ICON T, wet-bulb, precipitation and snowfall on a 6 × 6 grid over Germany for 48 h, refreshed at most every 55 min (Open-Meteo request limit).
+- **Layers:** the map's Observations layer (Map layers → "Observations (METAR · DWD)") shows the METAR card at EDDF and the station card at 01420. In the split screen, chips toggle "Radar cells" and "Snow line · ICON"; the field follows the radar slider time, otherwise the selected forecast hour.
+- **Dashboard:** "Observed now" panel; DWD P(snow) and P(freezing) rows under the timeline; hour detail with 850/925 hPa, ground temperature, warm layer and the MOSMIX values; an evaluation table.
+- **Evaluation** (`fra_forecast/winter_eval.py`, `winter-evaluation.json`, `/api/winter-evaluation`, schema `winter-evaluation-0.1`). It runs after every refresh.
+  - Label: a METAR within the hour ending at the valid time reports snow, freezing precipitation, ice pellets, graupel or freezing fog. `label_kind = observed_weather_proxy_not_service_record`.
+  - Forecasts: the first logged issue per valid hour and source, only if issued before the hour; leads 1 / 6 / 24 h.
+  - Models: rule baseline (level ≥ light), ICON precipitation type, MOSMIX P(solid) + P(freezing), and in-sample climatology.
+  - Scores: n, events, hits, misses, false alarms, POD, FAR, CSI, Brier, BSS against climatology. A warning appears below 20 event hours.
+  - Backfill (needs Open-Meteo Single Runs and IEM, both refused here): `python -m fra_forecast.winter_eval --metar-days 60 --backfill-days 40`. It uses archived ICON-EU runs, available 3 h after their start (assumption), and writes `winter/backfill.jsonl`.
+- **Model inputs:** every refresh appends the hourly inputs and radar features to `winter/features.jsonl`. This is a training-ready input log. It contains no labels.
+
+## Snow model `snow-pp-v1` (12 Dec 2026, provisional)
+
+Model card: `docs/winter-model-card.md`. Code: `fra_forecast/snow_ml.py`. Coefficients and evaluation are committed as JSON in `fra_forecast/models/` (about 20 KB, no scikit-learn at runtime). Rebuild with `python -m fra_forecast.snow_ml --data-dir data`, which downloads the DWD history and about 500 ICON-EU runs into a cache.
+
+- **Target:** winter precipitation at DWD 01420 in the hour ending at the valid time. This covers snow, sleet, graupel, ice pellets and freezing drizzle or rain. It is a weather event, **not** a Fraport service order.
+- **Output:** `hours[].ml = {p_winter_precip, p_precip, p_winter_if_precip}`, plus metadata in `ml`. The rule-based level and order stay unchanged, and `hours[].probability` (service level) stays null.
+- **Dashboard:** the hero shows the highest P in 48 h. A yellow "ML" row sits in the timeline. The hour detail breaks P into its factors. The "Snow model" section shows the curve and both tests. The live log evaluation also scores `ml`.
+
+## Forecast-trained model `snow-mos-v2` (12 Dec 2026, trained, provisional, live)
+
+`fra_forecast/snow_mos.py` learns from archived icon_seamless forecasts. They come from the Open-Meteo Previous Runs API: the newest run (day 0) and the runs 1 and 2 days earlier.
+
+v1 was run on Philipp's Mac and was not adopted. Its probabilities beat the rule at 1–2 days, but it did not clearly beat snow-pp-v1, and it found only about 1 in 5 events at the 50 % threshold. v2 changes three things and adds data:
+- **6-hour blocks:** the target is winter precipitation in any hour of a 6-h block (00–06, 06–12, 12–18, 18–24 UTC). This is less sensitive to timing errors than single hours. Live output is `hours[].ml.p_winter_6h`, for the 6 h starting at that hour.
+- **Leave one winter out:** each FRA test winter (2024/25, 2025/26, and 2026/27 from 15 Oct) is predicted by a model fitted on all other winters at all stations. March–April 2024 (winter 2023/24) is used for training only. 2026/27 starts at 15 Oct so it does not overlap the snow-pp-v1 precipitation calibration.
+- **Thresholds:** POD, FAR and CSI from 5 % to 50 %. The best-CSI threshold is reported per lead. The final threshold needs Fraport's costs of a missed or an unnecessary order.
+- **25 DWD stations** within 160 km of FRA and below 400 m add training blocks. Their labels come from the same DWD hourly products as FRA. Scores are reported for FRA only.
+
+The archive cannot give more years: values are filled from about March 2024. The 850 hPa temperature returns HTTP 400 there, so v2 does not use it.
+- **Features (per block):** snow-pp-v1 logit of the wettest hour, maximum hourly snow-pp-v1 probability, summed and maximum precipitation, wet-hour fraction, ICON snowfall fraction, minimum and mean wet-bulb, lead in days.
+- **Comparators:** monthly climatology, rule type, ICON snowfall with precipitation, snow-pp-v1 (any hour in the block).
+- **Result (trained on Philipp's Mac, 12 Dec 2026):** 174,051 training blocks (three leads), 8,403 with winter precipitation, 25 stations. FRA test: 1,919 blocks per lead, 99 with winter precipitation.
+
+  | BSS vs monthly climatology, FRA, all test winters | day 0 (0–3 h) | day 1 (~24 h) | day 2 (~48 h) |
+  |---|---|---|---|
+  | Rule (wet-bulb) | 0.096 | −0.103 | −0.092 |
+  | ICON snowfall with precipitation | 0.162 | 0.162 | 0.118 |
+  | snow-pp-v1 (any hour in block) | 0.187 | 0.145 | 0.125 |
+  | **snow-mos-v2** | **0.306** | **0.301** | **0.258** |
+
+  - Per winter, MOS BSS (day 0 / 1 / 2): 2024/25 0.23 / 0.15 / 0.16; 2025/26 0.38 / 0.43 / 0.32; 2026/27 0.21 / 0.27 / 0.39 (only 7 event blocks).
+  - Best-CSI thresholds: 0.25 / 0.30 / 0.20. At those thresholds POD is 0.33 / 0.37 / 0.44, FAR 0.25 / 0.32 / 0.41, CSI 0.30 / 0.32 / 0.34. The rule's CSI is 0.30 / 0.29 / 0.31, with FAR 0.34 / 0.51 / 0.50. The yes/no gain is small; the probability gain is large.
+  - Uncertainty: 99 FRA event blocks across three winters. Differences under about 0.05 BSS are not reliable.
+  - **Other models (run of 12 Dec 2026, snowfall with precipitation, yes/no):** each is scored on the blocks its Previous Runs archive covers, with the MOS on the same blocks. "Fair BSS" turns yes/no into the leave-one-winter-out event rate after yes and after no. CSI for the MOS uses its best threshold on those blocks.
+
+    | Comparator (blocks, events) | lead | fair BSS model / MOS | CSI model / MOS |
+    |---|---|---|---|
+    | GFS, from Dec 2024 (1,656, 94) | day 0 / 1 / 2 | 0.26 / 0.31 · 0.23 / 0.31 · 0.12 / 0.26 | 0.37 / 0.29 · 0.36 / 0.33 · 0.29 / 0.35 |
+    | ECMWF IFS, from 20 Nov 2025, day 0 only (873, 57) | day 0 | 0.24 / 0.36 | 0.41 / 0.38 |
+    | Météo-France, all blocks (1,919, 99) | day 0 / 1 / 2 | 0.17 / 0.31 · 0.12 / 0.30 · 0.09 / 0.26 | 0.21 / 0.30 · 0.18 / 0.32 · 0.32 / 0.34 |
+    | ICON snowfall, all blocks | day 0 / 1 / 2 | 0.19 / 0.31 · 0.14 / 0.30 · 0.14 / 0.26 | 0.24 / 0.30 · 0.27 / 0.32 · 0.25 / 0.34 |
+
+  - Finding: the MOS wins every probability comparison. For yes/no detection GFS (day 0 and 1) and ECMWF (day 0) beat it. Next step, not yet tested: GFS and ECMWF snowfall as extra MOS features (their shorter archives limit training).
+- **Command:** `python -m fra_forecast.snow_mos --data-dir data` writes `fra_forecast/models/snow-mos-v2.json` and `snow-mos-v2-evaluation.json`. This container cannot reach the API. v2 beat snow-pp-v1 at every lead, so both JSON files are committed.
+- **Once the JSON exists:**
+  - `hours[].ml.p_winter_6h` and `model_6h` are set.
+  - Top-level `ml.window_model` names the model and its best thresholds.
+  - `/api/winter-model-mos` serves the evaluation.
+  - `hours[].ml.p_winter_precip` stays snow-pp-v1.
+- **Lead times are approximate:** day 0 ≈ 0–3 h, day 1 ≈ 24–27 h, day 2 ≈ 48–51 h. Run publication delays are not checked.
+
+## Forecast-trained model `snow-mos-v3` (12 Dec 2026, trained on Philipp's Mac; live once the JSON files are committed)
+
+`fra_forecast/snow_mos_v3.py` builds the round-1 experiment variant `both`. That variant beat snow-mos-v2 at FRA on Brier skill and best-threshold CSI at every lead (see the experiments below).
+- **Inputs:** snow-mos-v2's ICON block features, plus:
+  - the ICON weather code: the share of snow, freezing and liquid codes in the block;
+  - ICON mean cloud cover;
+  - GFS (`gfs_seamless`) and ECMWF IFS (`ecmwf_ifs025`) at the same point: snowfall yes/no, log precipitation sum and minimum 2 m temperature, each with an availability flag;
+  - the share of models that forecast snow.
+- **Logistic regression** fitted on 25 DWD stations and scored at FRA by leaving one winter out. The scores are pooled in the same format as v2.
+- **ECMWF and lead time:** the ECMWF archive has the newest run only, so the model learned ECMWF at the shortest lead only. Live, ECMWF is used only for windows starting within 12 h (`ECMWF_MAX_LEAD_H`); later windows get the ECMWF flag 0, as in training. Missing GFS or ECMWF input is a 0 flag, never a filled-in value.
+- **Train and export:** `python -m fra_forecast.snow_mos_v3 --data-dir data` writes these files to `fra_forecast/models/`:
+  - `snow-mos-v3.json`: the coefficients;
+  - `snow-mos-v3-evaluation.json`;
+  - `snow-mos-v3-blocks.json`: every FRA test block.
+
+  The run reuses the cached Previous Runs months from the experiments, plus Météo-France at FRA, which was cached by the v2 run.
+- **Live:** `refresh_winter` also fetches GFS and ECMWF from `api.open-meteo.com` (`forecast_other_models`, 56 h). `winter.build` uses snow-mos-v3 when `snow-mos-v3.json` exists, otherwise snow-mos-v2. If the GFS or ECMWF request fails, v3 still runs, with those flags at 0. This is recorded in `ml.window_model.other_models_available`.
+- **Tested here:** the unit tests include a check that the same forecast hours give the same feature vector in training and live. A synthetic dry run of the build passed. The live GFS/ECMWF request could not be tested in this environment (Open-Meteo returned 429); its parser is tested with a fixture.
+- **Training run on 12 Dec 2026:** the trained model reproduces the experiment's `both` variant exactly.
+  - Scores at FRA, leave one winter out, BSS for day 0 / 1 / 2:
+
+    | | BSS | Best-threshold CSI |
+    |---|---|---|
+    | snow-mos-v3 | 0.415 / 0.399 / 0.341 | 0.509 / 0.419 / 0.371 (thresholds 0.20 / 0.25 / 0.25) |
+    | snow-mos-v2 | 0.306 / 0.301 / 0.258 | 0.300 / 0.319 / 0.341 |
+
+  - BSS per winter:
+
+    | Winter | BSS day 0 / 1 / 2 |
+    |---|---|
+    | 2024/25 | 0.366 / 0.203 / 0.213 |
+    | 2025/26 | 0.460 / 0.573 / 0.436 |
+    | 2026/27 (7 events) | 0.385 / 0.343 / 0.439 |
+
+  - On the comparators' own blocks, v3 now also beats their yes/no on CSI. GFS and ECMWF are also inputs to v3.
+
+    | Day | Model compared | Blocks | v3 CSI | Model's CSI |
+    |---|---|---|---|---|
+    | 0 | ECMWF | 873 | 0.556 | 0.409 |
+    | 0 | GFS | 1656 | 0.520 | 0.371 |
+    | 1 | GFS | — | 0.431 | 0.360 |
+    | 2 | GFS | — | 0.369 | 0.288 |
+
+- **Caveat:** v3 was chosen as the best of six variants on the same test winters, so the gain on new winters is likely a little smaller. Bootstrap intervals come from `snow-mos-v3-blocks.json`.
+
+## Training experiments for the 6-hour model (12 Dec 2026, run on Philipp's Mac)
+
+`python -m fra_forecast.snow_mos_exp --data-dir data` compares six variants with the same leave-one-winter-out test at FRA and writes `fra_forecast/models/snow-mos-experiments.json`. The live model is not changed.
+- `v2`: today's features. This reproduces snow-mos-v2.
+- `icon_extra`: adds ICON weather code, freezing level, cloud cover and 0 cm soil temperature. Each field is probed first and dropped if the archive does not serve it.
+- `multi_model`: adds GFS (archive from Dec 2024) and ECMWF IFS (from Nov 2025, newest run only) at every station: snowfall yes/no, precipitation sum and minimum temperature, plus an availability flag. Missing inputs become 0 with flag 0.
+- `both`: both additions. `both_hgb`: the same inputs with gradient boosting.
+- `v2_fra_only`: today's features trained on FRA alone, to test whether the other 24 stations help.
+
+A variant replaces snow-mos-v2 only if it beats it at FRA on both Brier skill and best-threshold CSI. A variant that uses GFS or ECMWF also needs those models in the live forecast.
+If Open-Meteo's rate limit stops the run, loaded months stay cached: start the same command again later.
+
+### Result of the run on 12 Dec 2026
+
+- The ICON archive serves `weather_code` and `cloud_cover`; `freezing_level_height` and `soil_temperature_0cm` are not available and were dropped.
+- Training data: 174,051 blocks at 25 stations, 8,403 of them with winter precipitation. FRA has 2,334 blocks, 1,712 with GFS and 929 with ECMWF.
+- Scored at FRA with leave-one-winter-out. CSI, POD and FAR are taken at each variant's best-CSI threshold, which is shown after `@`.
+
+| Variant | Day 0 BSS / CSI / POD / FAR | Day 1 BSS / CSI / POD / FAR | Day 2 BSS / CSI / POD / FAR | Worst-winter BSS |
+|---|---|---|---|---|
+| v2 | 0.306 / 0.300 / 0.33 / 0.25 @0.25 | 0.301 / 0.319 / 0.37 / 0.32 @0.30 | 0.258 / 0.341 / 0.44 / 0.41 @0.20 | 0.149 |
+| icon_extra | 0.402 / 0.411 / 0.47 / 0.22 @0.30 | 0.363 / 0.373 / 0.41 / 0.21 @0.40 | 0.300 / 0.361 / 0.66 / 0.56 @0.15 | 0.209 |
+| multi_model | 0.348 / 0.427 / 0.47 / 0.19 @0.15 | 0.357 / 0.397 / 0.47 / 0.27 @0.20 | 0.317 / 0.353 / 0.56 / 0.51 @0.10 | 0.146 |
+| **both** | **0.415 / 0.509 / 0.56 / 0.14 @0.20** | **0.399 / 0.419 / 0.49 / 0.27 @0.25** | **0.341 / 0.371 / 0.43 / 0.28 @0.25** | 0.203 |
+| both_hgb | 0.480 / 0.528 / 0.66 / 0.27 @0.15 | 0.383 / 0.406 / 0.53 / 0.36 @0.20 | 0.312 / 0.346 / 0.47 / 0.42 @0.20 | 0.154 |
+| v2_fra_only | 0.298 / 0.292 / 0.33 / 0.30 @0.25 | 0.273 / 0.295 / 0.33 / 0.28 @0.40 | 0.240 / 0.309 / 0.38 / 0.39 @0.20 | 0.114 |
+
+**Strongest inputs of `both`** (standardised logistic coefficients):
+
+| Input | Coefficient |
+|---|---|
+| `logit_pp_any` | +4.69 |
+| `wet_fraction` | −1.11 |
+| `gfs_t_min` | −1.07 |
+| `log_p_sum` | −0.83 |
+| `cloud_cover_mean` | +0.81 |
+| `tw_min` | +0.79 |
+| `wc_liquid_fraction` | +0.58 |
+| `wc_snow_fraction` | +0.49 |
+
+The inputs are correlated, so the sign of a single coefficient should not be over-read.
+
+**Reading:**
+- `both` (logistic) beats v2 on BSS and best-threshold CSI at every lead, which meets the replacement rule. Its worst winter also improves from 0.149 to 0.203.
+- `both_hgb` is best at day 0 only and varies more between winters.
+- Training on FRA alone is worse at every lead, so the 24 other stations help.
+
+**Caveats:**
+- The best of six variants carries some selection luck.
+- Thresholds are picked on the test predictions, as they are for every variant.
+- ECMWF is archived only from Nov 2025 and only for the newest run (day 0). At days 1–2 the model therefore runs with the ECMWF flag at 0, and live use must keep it that way unless the model is retrained.
+- Bootstrap intervals are still to come; they need `snow-mos-experiments-blocks.json` from the next run.
+
+**Status (updated):** built as `snow_mos_v3.py`, see above; it goes live once `snow-mos-v3.json` is trained and committed. Previously: a candidate snow-mos-v3, not implemented live. Going live needs live GFS and ECMWF fetches in the forecast path and a v3 model export. The live model is still snow-mos-v2.
+
+### Round 2: what makes snow-mos-v3 better (run on 12 Dec 2026)
+
+`python -m fra_forecast.snow_mos_exp --data-dir data --round 2` writes `snow-mos-experiments-2.json` and `-2-blocks.json`. It uses the same leave-one-winter-out test at FRA as round 1.
+- `v3`: snow-mos-v3 as trained (the reference).
+- `v3_t850`: adds the ICON 850 hPa minimum temperature, if the Previous Runs archive serves it (probed first; a new fetch per station).
+- `v3_obs`: adds persistence, i.e. whether winter precipitation was reported in the hour that ends at the block start. Newest run only; that hour is over before the block, like the last METAR before a live window. Going live would need the latest station or METAR observation as an input.
+- `v3_t850_obs`: both additions.
+- `v3_c03`: stronger regularisation (C = 0.3).
+- `v3_avg`: the mean of logistic regression and gradient boosting.
+
+Result:
+- The archive does not serve ICON `temperature_850hPa`: the request returned HTTP 400, so `v3_t850` and `v3_t850_obs` were skipped.
+
+| Variant | Day 0 BSS / CSI | Day 1 BSS / CSI | Day 2 BSS / CSI | Worst-winter BSS |
+|---|---|---|---|---|
+| v3 | 0.415 / 0.509 | 0.399 / 0.419 | 0.341 / 0.371 | 0.203 |
+| v3_obs | **0.504 / 0.565** | 0.399 / 0.414 | 0.344 / 0.366 | 0.206 |
+| v3_c03 | 0.420 / 0.495 | 0.401 / 0.415 | 0.342 / 0.369 | 0.203 |
+| v3_avg | 0.458 / 0.546 | 0.401 / 0.431 | 0.333 / 0.365 | 0.187 |
+
+Reading:
+- Persistence helps only at the shortest lead, where it carries information: day-0 BSS rises from 0.42 to 0.50.
+- Days 1–2 stay within noise, as expected, because the feature is 0 there.
+- It does not help the 8-h order decision.
+- Using it live needs an observation that matches the training label (DWD 01420 hourly present weather). The live 10-min station data or the METAR differ from that label source; this is not implemented.
+- Regularisation and the logistic/boosting average bring no consistent gain. The average is worse at day 2 and in the worst winter.
+
+The same rule applies: a variant replaces snow-mos-v3 only if it beats v3 on BSS and CSI at every lead, and only by a margin that is not just the luck of picking the best of six.
+
+## Not implemented / open
+
+- **Probabilities stay `null`.** An ensemble (for example ICON-D2-EPS from `ensemble-api.open-meteo.com`, which this environment's network does not allow) would give member fractions. A calibrated probability also needs labels.
+- **No trained model.** It needs Fraport winter-service records with time, level and area as labels. Without them no accuracy can be reported. METAR SN/FZRA can serve as a proxy for snowfall, not for service orders.
+- **Precipitation type of radar cells:** each cell uses the airport's wet-bulb forecast, not a per-cell type. DWD's hydrometeor classification could replace this.
+- **Evaluation has no scores yet:** on 11 Dec 2026 there were 400 METARs, 200 labelled hours and 7 winter-weather hours, but 0 matched forecasts, because the log only starts now. On Vercel the file system is ephemeral, so the log does not persist there. A persistent host or the backfill CLI is needed.
+- **Regional field** in this environment: Open-Meteo returned 429, so the UI was checked with a synthetic local fixture only.
+- **Not checked with live data:** on 11 Dec 2026 Open-Meteo returned 429 (daily limit) for this environment. The snow-forecast parser is tested with fixtures. The live DWD radar was parsed successfully (about 51–61 cells, motion towards SE at about 60 km/h).
