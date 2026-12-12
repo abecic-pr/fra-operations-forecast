@@ -94,7 +94,7 @@ The archive cannot give more years: values are filled from about March 2024. The
   - `hours[].ml.p_winter_precip` stays snow-pp-v1.
 - **Lead times are approximate:** day 0 ≈ 0–3 h, day 1 ≈ 24–27 h, day 2 ≈ 48–51 h. Run publication delays are not checked.
 
-## Forecast-trained model `snow-mos-v3` (12 Dec 2026, trained on Philipp's Mac; live once the JSON files are committed)
+## Forecast-trained model `snow-mos-v3` (12 Dec 2026, trained, committed, live on this branch)
 
 `fra_forecast/snow_mos_v3.py` builds the round-1 experiment variant `both`. That variant beat snow-mos-v2 at FRA on Brier skill and best-threshold CSI at every lead (see the experiments below).
 - **Inputs:** snow-mos-v2's ICON block features, plus:
@@ -137,6 +137,21 @@ The archive cannot give more years: values are filled from about March 2024. The
     | 1 | GFS | — | 0.431 | 0.360 |
     | 2 | GFS | — | 0.369 | 0.288 |
 
+- **Paired bootstrap of v3 against v2:** the same FRA test blocks (5,757), with whole ISO weeks resampled (71 weeks, 2,000 draws). Gains are v3 minus v2, with 90 % intervals:
+
+  | Day | BSS gain | CSI gain at best thresholds |
+  |---|---|---|
+  | 0 | +0.109 [0.062, 0.163] | +0.209 [0.123, 0.283] |
+  | 1 | +0.098 [0.051, 0.150] | +0.100 [0.059, 0.145] |
+  | 2 | +0.083 [0.034, 0.136] | +0.030 [−0.037, 0.092] |
+
+  - The probability gain is clear at every lead.
+  - The yes/no gain is clear at days 0–1 but not resolved at day 2.
+  - Thresholds are picked on the same test blocks for both models.
+- **Checked here after Philipp pushed the trained files (8bb3df6):**
+  - `snow-mos-v3.json` loads, and its feature list matches the code.
+  - With these coefficients, `winter.build` sets `model_6h` to `snow-mos-v3` and gives plausible values: about 0.99 for cold, wet weather with GFS/ECMWF snow, 0.97 without the other models, 0.0001 for mild rain and 0.04–0.06 for cold, dry weather.
+  - All tests pass.
 - **Caveat:** v3 was chosen as the best of six variants on the same test winters, so the gain on new winters is likely a little smaller. Bootstrap intervals come from `snow-mos-v3-blocks.json`.
 
 ## Training experiments for the 6-hour model (12 Dec 2026, run on Philipp's Mac)
