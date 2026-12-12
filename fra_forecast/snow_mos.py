@@ -35,7 +35,8 @@ URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
 MODEL = "icon_seamless"
 DAYS = (0, 1, 2)
 BASE_VARS = ("temperature_2m", "dew_point_2m", "precipitation", "snowfall")
-SHORT = {"temperature_2m": "t", "dew_point_2m": "td", "precipitation": "p", "snowfall": "snow"}
+SHORT = {"temperature_2m": "t", "dew_point_2m": "td", "precipitation": "p", "snowfall": "snow",
+         "weather_code": "wc", "freezing_level_height": "fl", "cloud_cover": "cc", "soil_temperature_0cm": "ts"}
 START = date(2024, 2, 1)
 BLOCK = 6
 MIN_HOURS = 5          # forecast hours needed in a block

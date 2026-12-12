@@ -306,7 +306,7 @@ def _fit_logistic(X, y, C):
     from sklearn.linear_model import LogisticRegression
     X = np.asarray(X, float)
     mean, scale = X.mean(0), X.std(0)
-    scale[scale == 0] = 1
+    scale[scale < 1e-9] = 1
     model = LogisticRegression(C=C, max_iter=2000).fit((X - mean) / scale, y)
     return {"mean": [round(v, 6) for v in mean], "scale": [round(v, 6) for v in scale],
             "coef": [round(v, 6) for v in model.coef_[0]], "intercept": round(float(model.intercept_[0]), 6), "C": C}

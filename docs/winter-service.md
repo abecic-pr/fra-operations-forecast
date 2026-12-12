@@ -94,6 +94,18 @@ The archive cannot give more years: values are filled from about March 2024. The
   - `hours[].ml.p_winter_precip` stays snow-pp-v1.
 - **Lead times are approximate:** day 0 ≈ 0–3 h, day 1 ≈ 24–27 h, day 2 ≈ 48–51 h. Run publication delays are not checked.
 
+## Training experiments for the 6-hour model (12 Dec 2026, code ready, run pending)
+
+`python -m fra_forecast.snow_mos_exp --data-dir data` compares six variants with the same leave-one-winter-out test at FRA and writes `fra_forecast/models/snow-mos-experiments.json`. The live model is not changed.
+- `v2`: today's features. This reproduces snow-mos-v2.
+- `icon_extra`: adds ICON weather code, freezing level, cloud cover and 0 cm soil temperature. Each field is probed first and dropped if the archive does not serve it.
+- `multi_model`: adds GFS (archive from Dec 2024) and ECMWF IFS (from Nov 2025, newest run only) at every station: snowfall yes/no, precipitation sum and minimum temperature, plus an availability flag. Missing inputs become 0 with flag 0.
+- `both`: both additions. `both_hgb`: the same inputs with gradient boosting.
+- `v2_fra_only`: today's features trained on FRA alone, to test whether the other 24 stations help.
+
+A variant replaces snow-mos-v2 only if it beats it at FRA on both Brier skill and best-threshold CSI. A variant that uses GFS or ECMWF also needs those models in the live forecast.
+If Open-Meteo's rate limit stops the run, loaded months stay cached: start the same command again later.
+
 ## Not implemented / open
 
 - **Probabilities stay `null`.** An ensemble (for example ICON-D2-EPS from `ensemble-api.open-meteo.com`, which this environment's network does not allow) would give member fractions. A calibrated probability also needs labels.
