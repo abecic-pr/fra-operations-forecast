@@ -65,6 +65,12 @@ STATIONS = [
 ]
 FRA = "01420"
 
+# Other global or regional models, scored at FRA only as comparators. They are not inputs of the
+# MOS. Their archive may start later than icon_seamless: each is scored on the blocks it covers,
+# and the MOS is scored on exactly the same blocks.
+COMPARATORS = [("ecmwf_ifs025", "ECMWF IFS"), ("gfs_seamless", "GFS (NOAA)"), ("meteofrance_seamless", "Météo-France")]
+COMPARATOR_VARS = ("precipitation", "snowfall")
+
 
 def var_name(var, day):
     return var if day == 0 else f"{var}_previous_day{day}"
@@ -91,16 +97,16 @@ def parse_block(data, variables, into):
     return into
 
 
-def fetch(client, lat, lon, end):
-    """Archived icon_seamless forecasts for one point by month; completed months are cached as immutable."""
+def fetch(client, lat, lon, end, model=MODEL, variables=BASE_VARS):
+    """Archived forecasts of one model for one point by month; completed months are cached as immutable."""
     out, notes = {}, []
-    hourly = ",".join(var_name(v, d) for v in BASE_VARS for d in DAYS)
+    hourly = ",".join(var_name(v, d) for v in variables for d in DAYS)
     for first, last in months(START, end):
-        url = (f"{URL}?latitude={lat}&longitude={lon}&hourly={hourly}&models={MODEL}"
+        url = (f"{URL}?latitude={lat}&longitude={lon}&hourly={hourly}&models={model}"
                f"&start_date={first}&end_date={last}&timezone=UTC")
         try:
-            data, _ = client.json("previous_runs_icon_seamless", url, immutable=last < end - timedelta(days=3))
-            parse_block(data, BASE_VARS, out)
+            data, _ = client.json(f"previous_runs_{model}", url, immutable=last < end - timedelta(days=3))
+            parse_block(data, variables, out)
         except Exception as exc:  # a missing month is skipped, never filled
             notes.append(f"{first:%Y-%m}: {exc}")
     return out, notes
@@ -163,7 +169,15 @@ def baselines(pp, rows, lead_hours):
     return {"rule": float(rule), "icon_snowfall": float(icon), "snow_pp_v1": 1 - none}
 
 
-def dataset(station, forecasts, hours, pp):
+def model_snowfall(rows):
+    """Yes/no: does this model forecast snowfall with precipitation in the block? None if it has too few hours."""
+    rows = [r for r in rows if r and r.get("p") is not None and r.get("snow") is not None]
+    if len(rows) < MIN_HOURS:
+        return None
+    return float(any(r["snow"] > 0 and r["p"] >= 0.1 for r in rows))
+
+
+def dataset(station, forecasts, hours, pp, others=None):
     out = []
     starts = sorted({block_start(s) for s in forecasts})
     for start in starts:
@@ -181,6 +195,8 @@ def dataset(station, forecasts, hours, pp):
             item = {"station": station, "start": start, "winter": snow_ml.winter_of(start), "day": day, "y": y, "x": x}
             if station == FRA:
                 item["base"] = baselines(pp, rows, lead)
+                item["others"] = {m: model_snowfall([f.get(s, {}).get(day) for s in block_stamps(start)])
+                                  for m, f in (others or {}).items()}
             out.append(item)
     return out
 
@@ -214,6 +230,39 @@ def thresholds(pairs):
     return out
 
 
+def calibrated(pairs):
+    """pairs (yes/no forecast, observed, winter) -> leave-one-winter-out event rate after 'yes' and after 'no'.
+
+    Turns a yes/no model into a probability without using the scored winter, so its Brier skill
+    is a fair comparison with the probabilistic models."""
+    out = []
+    for f, _, w in pairs:
+        same = [o for g, o, v in pairs if v != w and g == f]
+        out.append(sum(same) / len(same) if same else f)
+    return out
+
+
+def comparator_scores(items, idx, preds, clim):
+    """Each comparator on the blocks it covers, and the MOS and climatology on exactly those blocks."""
+    out = {}
+    names = sorted({m for i in idx for m in items[i].get("others", {})})
+    for m in names:
+        sub = [i for i in idx if items[i].get("others", {}).get(m) is not None]
+        if not sub:
+            out[m] = {"n": 0}
+            continue
+        ref = snow_ml.scores([(clim.get(int(items[i]["start"][4:6]), 0.0), items[i]["y"]) for i in sub])
+        pairs = [(items[i]["others"][m], items[i]["y"], items[i]["winter"]) for i in sub]
+        cal = calibrated(pairs)
+        out[m] = {"n": len(sub), "events": ref["events"], "climatology_brier": ref["brier"],
+                  "first_block": min(items[i]["start"] for i in sub),
+                  "yes_no": snow_ml.with_skill(snow_ml.scores([(f, o) for f, o, _ in pairs]), ref["brier"]),
+                  "calibrated": snow_ml.with_skill(snow_ml.scores([(c, items[i]["y"]) for c, i in zip(cal, sub)]), ref["brier"]),
+                  "mos_same_blocks": snow_ml.with_skill(snow_ml.scores([(preds[i], items[i]["y"]) for i in sub]), ref["brier"]),
+                  "mos_best_threshold_same_blocks": max(thresholds([(preds[i], items[i]["y"]) for i in sub]), key=lambda r: r["csi"] or 0)}
+    return out
+
+
 def score_table(items, preds, clim):
     """items: FRA rows with base and y; preds: out-of-fold MOS probabilities in the same order."""
     out = {}
@@ -226,7 +275,11 @@ def score_table(items, preds, clim):
         block = {"climatology": ref}
         for name in ("rule", "icon_snowfall", "snow_pp_v1"):
             block[name] = snow_ml.with_skill(snow_ml.scores([(items[i]["base"][name], items[i]["y"]) for i in idx]), ref["brier"])
+        for name in ("rule", "icon_snowfall"):
+            cal = calibrated([(items[i]["base"][name], items[i]["y"], items[i]["winter"]) for i in idx])
+            block[f"{name}_calibrated"] = snow_ml.with_skill(snow_ml.scores(list(zip(cal, ys))), ref["brier"])
         block["mos"] = snow_ml.with_skill(snow_ml.scores([(preds[i], items[i]["y"]) for i in idx]), ref["brier"])
+        block["comparators"] = comparator_scores(items, idx, preds, clim)
         block["thresholds_mos"] = thresholds([(preds[i], items[i]["y"]) for i in idx])
         block["thresholds_pp"] = thresholds([(items[i]["base"]["snow_pp_v1"], items[i]["y"]) for i in idx])
         block["reliability_mos"] = snow_ml.reliability([(preds[i], items[i]["y"]) for i in idx])
@@ -271,7 +324,13 @@ def build(data_dir, now=None, progress=print):
         end = datetime.strptime(max(labelled), "%Y%m%d%H").date()
         forecasts, fetch_notes = fetch(client, lat, lon, end)
         notes += [f"{sid}: {n}" for n in fetch_notes]
-        part = dataset(sid, forecasts, hours, pp)
+        others = {}
+        if sid == FRA:
+            for model, label in COMPARATORS:
+                others[model], other_notes = fetch(client, lat, lon, end, model, COMPARATOR_VARS)
+                notes += [f"{sid} {model}: {n}" for n in other_notes]
+                progress(f"{sid} comparator {label}: {sum(1 for v in others[model].values() if 0 in v)} forecast hours", flush=True)
+        part = dataset(sid, forecasts, hours, pp, others)
         rows += part
         events = sum(r["y"] for r in part if r["day"] == 0)
         stations.append({"id": sid, "name": name, "latitude": lat, "longitude": lon, "blocks": sum(1 for r in part if r["day"] == 0), "event_blocks": events})
@@ -294,6 +353,9 @@ def build(data_dir, now=None, progress=print):
         "climatology": "monthly rate of 6-h blocks with winter precipitation at FRA, winters 2000/01-2020/21",
         "stations": stations, "training_blocks": len(rows), "training_event_blocks": sum(r["y"] for r in rows),
         "fra_pooled": pooled, "folds": folds, "best_threshold_mos": best, "notes": notes[:30],
+        "comparators": [{"model": m, "label": label, "variables": list(COMPARATOR_VARS), "url": URL,
+                         "rule": "yes if snowfall > 0 and precipitation >= 0.1 mm in any hour of the block"} for m, label in COMPARATORS],
+        "calibrated_note": "yes/no models turned into probabilities by the leave-one-winter-out event rate after 'yes' and after 'no' at FRA",
     }
     artifact = {
         "model_version": MODEL_VERSION, "created_at": iso(now), "status": "provisional",
@@ -346,9 +408,17 @@ def summary(evaluation):
         lines.append(f"FRA winter {fold['winter']}: events per day {events}, MOS BSS per day {bss}")
     for day, block in evaluation["fra_pooled"].items():
         lines.append(f"FRA all winters, day {day}: {block['climatology']['events']} event blocks of {block['climatology']['n']}")
-        for name in ("climatology", "rule", "icon_snowfall", "snow_pp_v1", "mos"):
-            s = block[name]
-            lines.append(f"  {name:14} brier {s.get('brier')}  bss {s.get('bss', '-')}  pod {s.get('pod')}  far {s.get('far')}  csi {s.get('csi')}")
+        for name in ("climatology", "rule", "rule_calibrated", "icon_snowfall", "icon_snowfall_calibrated", "snow_pp_v1", "mos"):
+            s = block.get(name, {})
+            lines.append(f"  {name:24} brier {s.get('brier')}  bss {s.get('bss', '-')}  pod {s.get('pod')}  far {s.get('far')}  csi {s.get('csi')}")
+        for m, c in block.get("comparators", {}).items():
+            if not c.get("n"):
+                lines.append(f"  {m:24} no forecasts")
+                continue
+            y, k, o = c["yes_no"], c["calibrated"], c["mos_same_blocks"]
+            lines.append(f"  {m:24} n {c['n']} events {c['events']} from {c['first_block']}: yes/no pod {y.get('pod')} far {y.get('far')} "
+                         f"csi {y.get('csi')} | calibrated bss {k.get('bss')} | MOS same blocks bss {o.get('bss')}, best threshold "
+                         f"{c['mos_best_threshold_same_blocks']['threshold']} csi {c['mos_best_threshold_same_blocks']['csi']}")
         b = next(r for r in block["thresholds_mos"] if r["threshold"] == block["best_threshold_mos"])
         lines.append(f"  best MOS threshold {b['threshold']}: pod {b['pod']}  far {b['far']}  csi {b['csi']}")
     if evaluation.get("notes"):

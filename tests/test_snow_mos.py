@@ -66,3 +66,22 @@ class SnowMos(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ComparatorTests(unittest.TestCase):
+    def test_calibrated_uses_other_winters_only(self):
+        pairs = [(1.0, 1, 2024), (1.0, 0, 2024), (1.0, 1, 2025), (0.0, 0, 2025), (0.0, 1, 2024)]
+        cal = snow_mos.calibrated(pairs)
+        self.assertEqual(cal[0], 1.0)        # 2025 'yes' blocks: 1 of 1 had an event
+        self.assertEqual(cal[2], 0.5)        # 2024 'yes' blocks: 1 of 2
+        self.assertEqual(cal[3], 1.0)        # 2024 'no' blocks: 1 of 1
+        self.assertEqual(cal[4], 0.0)        # 2025 'no' blocks: 0 of 1
+
+    def test_comparator_scored_on_its_own_blocks(self):
+        items = [{"start": "2025010100", "winter": 2024, "y": 1, "others": {"m": 1.0}},
+                 {"start": "2025010106", "winter": 2024, "y": 0, "others": {"m": None}},
+                 {"start": "2026010100", "winter": 2025, "y": 0, "others": {"m": 0.0}}]
+        out = snow_mos.comparator_scores(items, [0, 1, 2], [0.9, 0.8, 0.1], {1: 0.05})
+        self.assertEqual(out["m"]["n"], 2)
+        self.assertEqual(out["m"]["mos_same_blocks"]["n"], 2)
+        self.assertEqual(out["m"]["yes_no"]["hits"], 1)
