@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { levelLabel, typeLabel, useWinter, type WinterData, type WinterHour } from './SnowLayer';
 import { useWinterExtra } from './WinterLayers';
 
@@ -16,13 +16,74 @@ const local = (time: string, opts: Intl.DateTimeFormatOptions) => new Intl.DateT
 const dayTime = (time: string) => local(time, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 const one = (v: number | null, unit: string) => v === null ? '—' : `${v.toFixed(1)} ${unit}`;
 
+const share = (v: number) => `${Math.round(v * 100)} %`;
 const pctOf = (v: number | null | undefined) => v === null || v === undefined ? '—' : `${Math.round(v)} %`;
 const num = (v: number | null | undefined, digits = 2) => v === null || v === undefined ? '—' : v.toFixed(digits);
 
 type Score = { n: number; events?: number; hits?: number; misses?: number; false_alarms?: number; pod?: number | null; far?: number | null; csi?: number | null; brier?: number; bss_vs_climatology?: number | null; event_rate?: number | null };
 type Evaluation = { generated_at: string; label: string; coverage: { metar_reports: number; labelled_hours: number; event_hours: number; first: string | null; last: string | null; forecast_runs: number; matched_forecasts: number };
   models: Record<string, string>; leads: Record<string, Record<string, Score>>; warning: string | null };
-const MODEL_LABEL: Record<string, string> = { rule: 'Rule baseline (≥ light)', icon_type: 'ICON precipitation type', mosmix: 'DWD MOSMIX P(solid + freezing)', climatology: 'Climatology (sample rate)' };
+const MODEL_LABEL: Record<string, string> = { ml: 'ML · snow-pp-v1', rule: 'Rule baseline (≥ light)', icon_type: 'ICON precipitation type', mosmix: 'DWD MOSMIX P(solid + freezing)', climatology: 'Climatology (sample rate)' };
+
+type ModelEval = {
+  model_version: string; generated_at: string;
+  type_model: { split: { fit: string; selection: string; recalibration?: string; test: string; months: string; counts: Record<string, number> }; chosen_C: number; train_winter_rate: number;
+    test_all: Record<string, Score>; test_wet_bulb_minus1_to_3: Record<string, Score>; curve: { wet_bulb_c: number; p_winter_if_precip: number }[]; reliability_test: { from: number; to: number; n: number; mean_forecast: number; observed_rate: number }[]; note: string };
+  occurrence_fit: { pairs: number; precip_rate: number | null; period: string; temperature_sigma: { lead_max: number; sigma_c: number; bias_c: number; n: number }[] };
+  forecast_time_test: { period: string; availability: string; inputs: string; leads: Record<string, Record<string, Score>>; warning: string | null };
+};
+type Score2 = Score & { log_loss?: number; bss?: number };
+const TYPE_LABEL: Record<string, string> = { climatology: 'Climatology (training rate)', rule_wet_bulb_le_1_5: 'Rule: wet-bulb ≤ 1.5 °C', rule_t_le_1_0: 'Rule: air temperature ≤ 1.0 °C', hgb_comparison: 'Gradient boosting (comparison)', ml_without_recalibration: 'ML before recalibration', ml_logistic: 'ML · snow-pp-v1' };
+const FC_LABEL: Record<string, string> = { climatology: 'Climatology (month)', rule: 'Rule baseline type', icon_snowfall: 'ICON snowfall > 0', ml: 'ML · snow-pp-v1' };
+
+function Curve({ points }: { points: { wet_bulb_c: number; p_winter_if_precip: number }[] }) {
+  const W = 320, H = 150, x = (t: number) => 34 + ((t + 4) / 9) * (W - 44), y = (p: number) => 12 + (1 - p) * (H - 40);
+  const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.wet_bulb_c).toFixed(1)},${y(p.p_winter_if_precip).toFixed(1)}`).join(' ');
+  return <svg className="winter-curve" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Probability of snow or ice if precipitation falls, by wet-bulb temperature">
+    {[0, .5, 1].map(p => <g key={p}><line x1={34} x2={W - 10} y1={y(p)} y2={y(p)} className="grid"/><text x={28} y={y(p) + 4} textAnchor="end">{p * 100}%</text></g>)}
+    {[-4, -2, 0, 2, 4].map(t => <text key={t} x={x(t)} y={H - 12} textAnchor="middle">{t}°</text>)}
+    <path d={`M${x(-4)},${y(1)} H${x(1.5)} V${y(0)} H${x(5)}`} className="rule"/>
+    <path d={path} className="ml"/>
+    <text x={W - 10} y={H - 1} textAnchor="end">wet-bulb temperature</text>
+  </svg>;
+}
+
+function ScoreRows({ rows, labels, order }: { rows: Record<string, Score2>; labels: Record<string, string>; order: string[] }) {
+  return <>{order.filter(k => rows[k]).map(k => { const r = rows[k]; return <tr key={k} className={k.startsWith('ml') ? 'is-ml' : ''}>
+    <td>{labels[k] ?? k}</td><td>{r.n}</td><td>{r.events ?? '—'}</td><td>{num(r.pod)}</td><td>{num(r.far)}</td><td>{num(r.csi)}</td><td>{num(r.brier, 3)}</td><td>{k === 'climatology' ? 'ref.' : r.events ? num(r.bss) : '—'}</td></tr>; })}</>;
+}
+
+function ModelPanel({ version }: { version: string }) {
+  const { data, error } = useWinterExtra<ModelEval>(true, '/api/winter-model', version);
+  if (!data) return <section className="winter-eval" aria-label="Snow model"><p className="winter-empty">{error ?? 'Loading model…'}</p></section>;
+  const t = data.type_model, f = data.forecast_time_test, head = <thead><tr><th>Model</th><th>n</th><th>Events</th><th>POD</th><th>FAR</th><th>CSI</th><th>Brier</th><th>BSS</th></tr></thead>;
+  const typeOrder = ['climatology', 'rule_t_le_1_0', 'rule_wet_bulb_le_1_5', 'hgb_comparison', 'ml_without_recalibration', 'ml_logistic'];
+  return <section className="winter-eval winter-model" aria-label="Snow model">
+    <div className="winter-timeline-heading"><h2>Snow model · {data.model_version}</h2><span>Predicts winter precipitation at DWD 01420 (snow, sleet, graupel, ice pellets, freezing rain): a weather event, not a Fraport service order.</span></div>
+    <div className="winter-model-intro">
+      <div><Curve points={t.curve}/><small><b className="swatch ml"/> ML: P(snow/ice if precipitation falls), humid air <b className="swatch rule"/> rule: wet-bulb ≤ 1.5 °C</small></div>
+      <ol>
+        <li><strong>Precipitation type</strong> · logistic regression on wet-bulb, air temperature, dew point and amount. Learned from {(t.split.counts.fit + t.split.counts.selection).toLocaleString('en-GB')} precipitation hours at DWD 01420, winters 2000/01–2020/21, then recalibrated on {t.split.recalibration ?? '2021/22–2022/23'}.</li>
+        <li><strong>Will it precipitate?</strong> · ICON-EU precipitation calibrated against the station gauge on {data.occurrence_fit.pairs.toLocaleString('en-GB')} forecast hours ({data.occurrence_fit.period}).</li>
+        <li><strong>Temperature uncertainty</strong> · ICON's 2 m temperature error widens the type probability: {data.occurrence_fit.temperature_sigma.map(b => `±${b.sigma_c} °C to ${b.lead_max} h`).join(' · ')}.</li>
+        <li><strong>Result</strong> · P(winter precipitation) = P(precipitation) × P(snow/ice | temperature). Freezing rain is still detected by the rule's warm-layer check.</li>
+      </ol>
+    </div>
+    <h3>Precipitation type on unseen winters · {t.split.test}</h3>
+    <p className="winter-eval-coverage">{t.split.counts.test.toLocaleString('en-GB')} precipitation hours, {t.split.counts.test_winter_type} with snow or ice · {t.note}</p>
+    <div className="winter-eval-table"><table>{head}<tbody>
+      <tr className="group"><td colSpan={8}>All cold-season precipitation hours</td></tr><ScoreRows rows={t.test_all} labels={TYPE_LABEL} order={typeOrder}/>
+      <tr className="group"><td colSpan={8}>Only wet-bulb −1 to 3 °C (where the decision is hard)</td></tr><ScoreRows rows={t.test_wet_bulb_minus1_to_3} labels={TYPE_LABEL} order={typeOrder}/>
+    </tbody></table></div>
+    <h3>Forecast-time test · {f.period}</h3>
+    <p className="winter-eval-coverage">{f.inputs} · availability {f.availability} · lead measured from availability</p>
+    {f.warning && <p className="winter-eval-warning">{f.warning} The ICON run archive starts in April 2026, so this is the only winter with forecast-time inputs.</p>}
+    <div className="winter-eval-table"><table>{head}<tbody>{Object.entries(f.leads).map(([lead, rows]) => <Fragment key={lead}>
+      <tr className="group"><td colSpan={8}>+{lead} h{lead === '8' ? ' · order lead time' : ''}</td></tr>
+      <ScoreRows rows={rows as Record<string, Score2>} labels={FC_LABEL} order={['climatology', 'rule', 'icon_snowfall', 'ml']}/></Fragment>)}</tbody></table></div>
+    <p className="winter-eval-note">POD/FAR/CSI use 50 % as the yes/no threshold. Brier: lower is better. BSS: skill against climatology, 0 = no better, 1 = perfect; not shown without events.</p>
+  </section>;
+}
 
 function Observed({ data }: { data: WinterData }) {
   const o = data.observed, m = o?.metar, st = o?.station?.latest, last = o?.metar_last_24h ?? [];
@@ -40,7 +101,7 @@ function Observed({ data }: { data: WinterData }) {
 function EvaluationPanel({ version }: { version: string }) {
   const { data, error } = useWinterExtra<Evaluation>(true, '/api/winter-evaluation', version);
   return <section className="winter-eval" aria-label="Evaluation">
-    <div className="winter-timeline-heading"><h2>Evaluation · 1 / 6 / 24 h</h2><span>Label: METAR winter weather at EDDF (proxy, not a Fraport service record). Only forecasts issued before the hour count.</span></div>
+    <div className="winter-timeline-heading"><h2>Live log evaluation · 1 / 6 / 24 h</h2><span>Label: METAR winter weather at EDDF (proxy, not a Fraport service record). Only forecasts issued before the hour count.</span></div>
     {!data ? <p className="winter-empty">{error ?? 'Loading evaluation…'}</p> : <>
       <p className="winter-eval-coverage">{data.coverage.metar_reports} METAR · {data.coverage.labelled_hours} labelled hours · <b>{data.coverage.event_hours} winter-weather hours</b> · {data.coverage.forecast_runs} forecast runs · {data.coverage.matched_forecasts} matched forecasts{data.coverage.first && ` · ${dayTime(data.coverage.first)} – ${dayTime(data.coverage.last!)}`}</p>
       {data.warning && <p className="winter-eval-warning">{data.warning} {data.coverage.matched_forecasts === 0 ? 'Still collecting: scores appear once logged forecasts reach their valid time.' : ''}</p>}
@@ -85,12 +146,13 @@ function Hero({ data, now }: { data: WinterData; now: number }) {
     : o.status === 'no_order_needed' ? 'No winter-service order needed' : 'Order decision unavailable';
   const text = o.event_start ? `First hour at ${levelLabel(o.level ?? '').toLowerCase()} or above: ${dayTime(o.event_start)}. The service needs ${data.order_lead_hours ?? 8} h lead time.`
     : o.status === 'no_order_needed' ? `No hour in the next 48 h reaches ${levelLabel(data.order_level ?? 'mittel').toLowerCase()}.` : 'The snow forecast is missing, so no level can be derived. The radar still runs.';
+  const peak = data.hours.filter(h => h.ml).reduce<WinterHour | null>((best, h) => !best || h.ml!.p_winter_precip > best.ml!.p_winter_precip ? h : best, null);
   const countdown = left === null ? '—' : left > 0 ? `${Math.floor(left)} h ${Math.round((left % 1) * 60)} min` : 'passed';
   return <section className="winter-hero" aria-label="Next winter-service order">
     <div><span>Next order · {data.order_lead_hours ?? 8} h lead time</span><strong>{title}</strong><p>{text}</p></div>
     <div className="winter-hero-boxes">
       <div><span>Deadline</span><strong style={{ color: left !== null && left > 2 ? '#e7f36d' : '#ffb38a' }}>{countdown}</strong></div>
-      <div><span>Probability</span><strong>—</strong><small>rule baseline, not calibrated</small></div>
+      <div><span>Winter precipitation · ML</span><strong>{peak ? `${Math.round(peak.ml!.p_winter_precip * 100)} %` : '—'}</strong><small>{peak ? `highest in 48 h · ${dayTime(peak.valid_time)} · weather, not an order` : data.ml?.status === 'unavailable' ? 'model unavailable' : 'no forecast inputs'}</small></div>
     </div>
   </section>;
 }
@@ -140,14 +202,15 @@ export default function WinterDashboard({ version, now }: { version: string; now
     </section>
 
     <section className="winter-timeline" aria-label="Timeline">
-      <div className="winter-timeline-heading"><h2>Timeline · level per hour</h2><span>Rule baseline: a level is reached or not. Hatched = unknown. DWD MOSMIX rows are an independent benchmark, not our model. Click an hour for details.</span></div>
+      <div className="winter-timeline-heading"><h2>Timeline · level per hour</h2><span>Rule baseline: a level is reached or not. Hatched = unknown. ML = our model's probability of winter precipitation; DWD MOSMIX rows are an independent benchmark. Click an hour for details.</span></div>
       <div className="winter-timeline-body">
-        <div className="winter-rows" aria-hidden="true">{ROWS.map(r => <span key={r}>{levelLabel(r)}</span>)}{hours.some(x => x.mosmix) && <><span className="is-mos">DWD P(snow)</span><span className="is-mos">DWD P(freezing)</span></>}</div>
-        <div className={`winter-grid-wrap${hours.some(x => x.mosmix) ? ' has-mos' : ''}`}>
+        <div className="winter-rows" aria-hidden="true">{ROWS.map(r => <span key={r}>{levelLabel(r)}</span>)}{hours.some(x => x.ml) && <span className="is-mos is-ml">ML P(snow/ice)</span>}{hours.some(x => x.mosmix) && <><span className="is-mos">DWD P(snow)</span><span className="is-mos">DWD P(freezing)</span></>}</div>
+        <div className={`winter-grid-wrap${hours.some(x => x.mosmix) ? ' has-mos' : ''}${hours.some(x => x.ml) ? ' has-ml' : ''}`}>
           <div className="winter-event-bands">{list.map((e, i) => <span key={e.start} style={{ left: pct(e.start), width: pct(e.end + 1 - e.start) }}>Event {i + 1} · {levelLabel(e.level)}</span>)}</div>
           <div className="winter-grid">{hours.map((x, i) => <button key={x.valid_time} className={i === hour ? 'is-picked' : ''} aria-label={`${dayTime(x.valid_time)}: ${levelLabel(x.level)}`} title={`${dayTime(x.valid_time)}: ${levelLabel(x.level)}`} onClick={() => setPicked(i)}>
             {ROWS.map(r => <span key={r} className={x.level === 'unknown' ? 'is-unknown' : ''} style={x.level === 'unknown' ? undefined : { background: RANK[x.level] >= RANK[r] ? COLOR[r] : `${COLOR[r]}1f` }}/>)}
           </button>)}</div>
+          {hours.some(x => x.ml) && <div className="winter-mos is-ml" aria-label="Our model: probability of winter precipitation per hour"><div>{hours.map(x => { const v = x.ml?.p_winter_precip; return <i key={x.valid_time} title={`${dayTime(x.valid_time)}: ML ${v === undefined ? '—' : `${Math.round(v * 100)} %`}`} style={{ background: v === undefined ? 'transparent' : `rgba(231,243,109,${Math.min(1, 0.06 + v * 1.6)})` }}/>; })}</div></div>}
           {hours.some(x => x.mosmix) && <div className="winter-mos" aria-label="DWD MOSMIX probabilities per hour">
             {(['p_solid', 'p_freezing'] as const).map(k => <div key={k}>{hours.map(x => { const v = x.mosmix?.[k]; return <i key={x.valid_time} title={`${dayTime(x.valid_time)}: ${pctOf(v)}`} style={{ background: v === null || v === undefined ? 'transparent' : `rgba(${k === 'p_solid' ? '159,182,255' : '240,138,75'},${Math.min(1, 0.08 + v / 60)})` }}/>; })}</div>)}
           </div>}
@@ -158,15 +221,17 @@ export default function WinterDashboard({ version, now }: { version: string; now
       {h && <div className="winter-hour"><strong>{dayTime(h.valid_time)} · {levelLabel(h.level)}</strong>
         <span>{typeLabel(h.precip_type)}</span><span>{one(h.temperature_c, '°C')}</span><span>wet-bulb {one(h.wet_bulb_c, '°C')}</span><span>{one(h.precipitation_mm, 'mm/h')}</span><span>snow {one(h.snowfall_cm, 'cm/h')}</span>{h.radar_nowcast_mm_h !== null && <span>radar {h.radar_nowcast_mm_h.toFixed(2)} mm/h</span>}
         {(h.t850_c !== undefined || h.surface_temp_c !== undefined) && <span>850 hPa {one(h.t850_c ?? null, '°C')} · 925 hPa {one(h.t925_c ?? null, '°C')} · ground {one(h.surface_temp_c ?? null, '°C')}{h.warm_layer ? ' · warm layer aloft' : ''}</span>}
+        {h.ml && <span className="is-ml">ML: winter precipitation {share(h.ml.p_winter_precip)} = precipitation {share(h.ml.p_precip)} × snow/ice if it falls {share(h.ml.p_winter_if_precip)}</span>}
         {h.mosmix && <span className="is-mos">DWD MOSMIX: P(precip) {pctOf(h.mosmix.p_precip)} · P(snow) {pctOf(h.mosmix.p_solid)} · P(freezing) {pctOf(h.mosmix.p_freezing)} · {one(h.mosmix.t2m_c, '°C')} · 5 cm {one(h.mosmix.t5cm_c, '°C')}</span>}
         <em>{h.reason_codes.length ? h.reason_codes.map(reason).join(' · ') : 'no rule triggered'}</em></div>}
     </section>
 
+    <ModelPanel version={version}/>
     <EvaluationPanel version={version}/>
 
     <section className="winter-sources" aria-label="Data sources and weighting">
       <div className="winter-timeline-heading"><h2>Data sources and weighting</h2><span>Proposal · weights not learned and not used by the rule baseline</span></div>
-      <ol className="winter-pipeline">{['Sources', 'Features: wet-bulb, precipitation rate, distance of snow cells', 'ML model per level', 'Calibration', 'Order yes/no'].map((s, i, a) => <li key={s} className={i === 2 ? 'is-model' : i === a.length - 1 ? 'is-decision' : ''}>{s}</li>)}</ol>
+      <ol className="winter-pipeline">{['ICON T, dew point, precipitation', 'P(precipitation) · calibrated', 'P(snow/ice | T, dew point) · ML', 'P(winter precipitation)', 'Rule level → order yes/no'].map((s, i, a) => <li key={s} className={i === 2 ? 'is-model' : i === a.length - 1 ? 'is-decision' : ''}>{s}</li>)}</ol>
       <div className="winter-sources-grid">
         <ul>{sources.map(s => <li key={s.name}><i style={{ background: s.color }}/><span><strong>{s.name}</strong><small>{s.detail}</small></span><b className={`is-${s.status}`}>{s.status}</b></li>)}</ul>
         <div className="winter-weights"><span>Share of each source by lead time (assumption)</span>

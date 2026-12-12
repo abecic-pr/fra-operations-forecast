@@ -56,7 +56,7 @@ def predictions(runs):
             out.append({"source": run.get("source", "live_refresh"), "lead": bucket, "valid": h["valid_time"],
                         "rule": None if h.get("level") in (None, "unknown") else h["level"] != "none",
                         "icon_type": None if h.get("level") in (None, "unknown") else h.get("precip_type") in ("snow", "mixed", "freezing"),
-                        "mosmix": p_mos})
+                        "mosmix": p_mos, "ml": (h.get("ml") or {}).get("p_winter_precip")})
     return out
 
 
@@ -89,13 +89,14 @@ def evaluate(root):
                            "first": min(observed) if observed else None, "last": max(observed) if observed else None,
                            "forecast_runs": len(runs), "matched_forecasts": len(rows)},
               "models": {"rule": "winter_rules provisional: level ≥ light", "icon_type": "ICON precipitation type snow/sleet/freezing",
-                         "mosmix": "DWD MOSMIX P(solid) + P(freezing), last hour", "climatology": "event rate of this sample (in-sample reference)"},
+                         "mosmix": "DWD MOSMIX P(solid) + P(freezing), last hour",
+                         "ml": "snow-pp-v1 P(winter precipitation); trained without freezing fog, which this label includes", "climatology": "event rate of this sample (in-sample reference)"},
               "leads": {}}
     for lead in LEADS:
         at = [r for r in rows if r["lead"] == lead]
         base = (sum(observed[r["valid"]] for r in at) / len(at)) if at else None
         entry = {}
-        for model in ("rule", "icon_type", "mosmix"):
+        for model in ("rule", "icon_type", "mosmix", "ml"):
             pairs = [(float(r[model]), observed[r["valid"]]) for r in at if r[model] is not None]
             entry[model] = scores(pairs)
             if base is not None and entry[model]["n"]:

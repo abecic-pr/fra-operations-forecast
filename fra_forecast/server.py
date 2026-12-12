@@ -41,6 +41,8 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, 
         "/api/winter": (data_dir / "winter.json", "application/json"),
         "/api/winter-field": (data_dir / "winter-field.json", "application/json"),
         "/api/winter-evaluation": (data_dir / "winter-evaluation.json", "application/json"),
+        # Snow model: coefficients and evaluation are committed with the code, not in the data directory.
+        "/api/winter-model": (Path(__file__).resolve().parent / "models" / "snow-pp-v1-evaluation.json", "application/json"),
         "/api/sources": (data_dir / "sources.json", "application/json"),
         "/api/model-metrics": (data_dir / "models" / MODEL_VERSION / "metrics.json", "application/json"),
         "/api/runway18/departures": (data_dir / "runway18-departures.json", "application/json"),

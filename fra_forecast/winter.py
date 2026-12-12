@@ -412,6 +412,13 @@ def build(now, snow_rows, radar, mos=None, observed=None):
                           "snow_depth_m", "freezing_level_m", "weather_code", "model", "t850_c", "t925_c", "surface_temp_c")},
                       "warm_layer": warm_layer(row) if row.get("t850_c") is not None or row.get("t925_c") is not None else None,
                       "mosmix": mos_by_time.get(stamp)})
+    from . import snow_ml
+    artifact = snow_ml.load_artifact()
+    for h, ml in zip(hours, snow_ml.predict_hours(hours, now, artifact)):
+        h["ml"] = ml
+    ml_meta = ({"model_version": artifact["model_version"], "status": artifact["status"], "target": artifact["target"],
+                "target_kind": artifact["target_kind"], "formula": artifact["formula"], "created_at": artifact["created_at"]}
+               if artifact else {"status": "unavailable"})
     first_type = next((h["precip_type"] for h in hours if h["precip_type"]), None) or (precip_type(hours[0]) if hours else None)
     if radar and radar.get("cells") is not None:
         wet = hours[0].get("wet_bulb_c") if hours else None
@@ -426,9 +433,10 @@ def build(now, snow_rows, radar, mos=None, observed=None):
             "order": order_decision(hours, now), "hours": hours, "next_precip_type": first_type,
             "radar": radar or {"status": "unavailable"},
             "mosmix": {k: v for k, v in (mos or {}).items() if k != "rows"} or {"status": "unavailable"},
-            "observed": observed or {},
+            "observed": observed or {}, "ml": ml_meta,
             "limitations": ["Service levels follow placeholder rules, not Fraport definitions or a trained model.",
-                            "Probabilities are null until an ensemble and Fraport winter-service records are connected.",
+                            "hours[].probability (service level) stays null: there are no Fraport winter-service records to train on.",
+                            "hours[].ml is the probability of winter precipitation (a weather event at DWD 01420), not of a service order.",
                             "Radar cells use one regional motion vector; arrivals after 120 min are linear extrapolation.",
                             "Precipitation type of radar cells is the airport's forecast wet-bulb type, not measured.",
                             "Surface temperature is ICON's 0 cm soil temperature on a 2–7 km grid, not a runway sensor.",

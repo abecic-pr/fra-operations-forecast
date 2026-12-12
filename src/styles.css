@@ -926,3 +926,24 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 @media (max-width: 760px) { .winter-observed-grid { grid-template-columns: 1fr; } .winter-observed, .winter-eval { padding: 20px 16px; } .winter-rows span.is-mos { font-size: 8px; } }
 .winter-observed .winter-timeline-heading span, .winter-eval .winter-timeline-heading span { color: #5b6476; }
 .winter-grid-wrap.has-mos .winter-lead-label { top: 180px; }
+.winter-rows span.is-ml { color: #e7f36d; }
+.winter-rows span.is-ml + span.is-mos { margin-top: 6px; }
+.winter-grid-wrap.has-ml .winter-lead-label { top: 162px; }
+.winter-grid-wrap.has-ml.has-mos .winter-lead-label { top: 204px; }
+.winter-hour .is-ml { color: #e7f36d; }
+.winter-model h3 { margin: 6px 0 0; font-size: 15px; font-weight: 600; color: #0b1f4d; }
+.winter-model-intro { display: grid; grid-template-columns: minmax(260px, 340px) 1fr; gap: 24px; align-items: start; }
+.winter-model-intro > div { background: #f3f5f9; border-radius: 18px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.winter-model-intro small { font-size: 11px; color: #5b6476; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.winter-model-intro ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: #3f4859; }
+.winter-model-intro ol strong { color: #0b1f4d; }
+.winter-curve { width: 100%; height: auto; }
+.winter-curve text { font-size: 9px; fill: #5b6476; }
+.winter-curve .grid { stroke: #dfe3ec; stroke-width: 1; }
+.winter-curve .rule { fill: none; stroke: #8a93a6; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.winter-curve .ml { fill: none; stroke: #0b1f4d; stroke-width: 2.5; }
+.swatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; }
+.swatch.ml { background: #0b1f4d; } .swatch.rule { background: repeating-linear-gradient(90deg, #8a93a6 0 4px, transparent 4px 7px); }
+.winter-eval-table tr.group td { font-weight: 600; color: #0b1f4d; background: #f3f5f9; font-size: 12px; }
+.winter-eval-table tr.is-ml td { font-weight: 600; background: #f7fbd9; }
+@media (max-width: 760px) { .winter-model-intro { grid-template-columns: 1fr; } }

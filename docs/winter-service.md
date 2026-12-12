@@ -43,6 +43,14 @@ Requested by Philipp on 11 December 2026. This is a user-requested extension, no
   - Backfill (needs Open-Meteo Single Runs and IEM, both refused here): `python -m fra_forecast.winter_eval --metar-days 60 --backfill-days 40`. It uses archived ICON-EU runs, available 3 h after their start (assumption), and writes `winter/backfill.jsonl`.
 - **Model inputs:** every refresh appends the hourly inputs and radar features to `winter/features.jsonl`. This is a training-ready input log. It contains no labels.
 
+## Snow model `snow-pp-v1` (12 Dec 2026, provisional)
+
+Model card: `docs/winter-model-card.md`. Code: `fra_forecast/snow_ml.py`. Coefficients and evaluation are committed as JSON in `fra_forecast/models/` (about 20 KB, no scikit-learn at runtime). Rebuild with `python -m fra_forecast.snow_ml --data-dir data`, which downloads the DWD history and about 500 ICON-EU runs into a cache.
+
+- **Target:** winter precipitation at DWD 01420 in the hour ending at the valid time. This covers snow, sleet, graupel, ice pellets and freezing drizzle or rain. It is a weather event, **not** a Fraport service order.
+- **Output:** `hours[].ml = {p_winter_precip, p_precip, p_winter_if_precip}`, plus metadata in `ml`. The rule-based level and order stay unchanged, and `hours[].probability` (service level) stays null.
+- **Dashboard:** the hero shows the highest P in 48 h. A yellow "ML" row sits in the timeline. The hour detail breaks P into its factors. The "Snow model" section shows the curve and both tests. The live log evaluation also scores `ml`.
+
 ## Not implemented / open
 
 - **Probabilities stay `null`.** An ensemble (for example ICON-D2-EPS from `ensemble-api.open-meteo.com`, which this environment's network does not allow) would give member fractions. A calibrated probability also needs labels.
