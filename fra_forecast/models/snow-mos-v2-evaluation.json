@@ -1,6 +1,6 @@
 {
   "model_version": "snow-mos-v2",
-  "generated_at": "2026-12-12T09:15:03Z",
+  "generated_at": "2026-12-12T10:08:46Z",
   "target": "winter precipitation reported in any hour of a 6-h block (00-06, 06-12, 12-18, 18-24 UTC) at the station",
   "target_kind": "observed_weather_event_not_service_order",
   "inputs": "Open-Meteo Previous Runs API, icon_seamless: newest run (day 0) and runs 1 and 2 days earlier, at each station",
