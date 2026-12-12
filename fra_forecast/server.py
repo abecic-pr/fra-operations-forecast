@@ -43,7 +43,10 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, 
         "/api/winter-evaluation": (data_dir / "winter-evaluation.json", "application/json"),
         # Snow model: coefficients and evaluation are committed with the code, not in the data directory.
         "/api/winter-model": (Path(__file__).resolve().parent / "models" / "snow-pp-v1-evaluation.json", "application/json"),
-        "/api/winter-model-mos": (Path(__file__).resolve().parent / "models" / "snow-mos-v2-evaluation.json", "application/json"),
+        # The live 6-hour model's evaluation: snow-mos-v3 once trained, else snow-mos-v2.
+        "/api/winter-model-mos": (next((p for p in (Path(__file__).resolve().parent / "models" / f"snow-mos-{v}-evaluation.json"
+                                                    for v in ("v3", "v2")) if p.exists()),
+                                       Path(__file__).resolve().parent / "models" / "snow-mos-v2-evaluation.json"), "application/json"),
         "/api/sources": (data_dir / "sources.json", "application/json"),
         "/api/model-metrics": (data_dir / "models" / MODEL_VERSION / "metrics.json", "application/json"),
         "/api/runway18/departures": (data_dir / "runway18-departures.json", "application/json"),

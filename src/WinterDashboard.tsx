@@ -97,7 +97,7 @@ function MosPanel({ version }: { version: string }) {
   const { data, error } = useWinterExtra<MosEval>(true, '/api/winter-model-mos', version);
   const head = <thead><tr><th>Model</th><th>n</th><th>Events</th><th>POD</th><th>FAR</th><th>CSI</th><th>Brier</th><th>BSS</th></tr></thead>;
   if (!data) return <section className="winter-eval winter-model" aria-label="Forecast-trained snow model">
-    <div className="winter-timeline-heading"><h2>Forecast-trained model · snow-mos-v2</h2><span>Snow or ice within 6-hour blocks, learned from what ICON really forecast 0–2 days ahead at 25 DWD stations.</span></div>
+    <div className="winter-timeline-heading"><h2>Forecast-trained 6-hour snow model</h2><span>Snow or ice within 6-hour blocks, learned from what the weather models really forecast 0–2 days ahead at 25 DWD stations.</span></div>
     <p className="winter-empty">{error === 'Not built yet' ? 'Not trained yet. Run python -m fra_forecast.snow_mos --data-dir data on a machine that can reach the Open-Meteo Previous Runs API.' : error ?? 'Loading…'}</p></section>;
   const fra = data.stations.find(st => st.id === '01420');
   return <section className="winter-eval winter-model" aria-label="Forecast-trained snow model">
@@ -105,7 +105,7 @@ function MosPanel({ version }: { version: string }) {
     <p className="winter-eval-coverage">Target: {data.target}. Trained on {data.training_blocks.toLocaleString('en-GB')} blocks at {data.stations.length} stations ({data.training_event_blocks.toLocaleString('en-GB')} with snow or ice{fra ? `; FRA ${fra.event_blocks}` : ''}). <b>{data.method}</b></p>
     <div className="winter-eval-table"><table>{head}<tbody>{Object.entries(data.fra_pooled).map(([day, rows]) => { const best = rows.thresholds_mos?.find(r => r.threshold === rows.best_threshold_mos); return <Fragment key={day}>
       <tr className="group"><td colSpan={8}>{DAY_LABEL[day] ?? `day ${day}`} · FRA, all winters</td></tr>
-      <ScoreRows rows={rows as Record<string, Score2>} labels={MOS_LABEL} order={['climatology', 'rule', 'icon_snowfall', 'snow_pp_v1', 'mos']}/>
+      <ScoreRows rows={rows as Record<string, Score2>} labels={{ ...MOS_LABEL, mos: `ML · ${data.model_version} (trained on forecasts)` }} order={['climatology', 'rule', 'icon_snowfall', 'snow_pp_v1', 'mos']}/>
       {best && <tr className="is-ml"><td>ML at threshold {Math.round(best.threshold * 100)} % (best CSI)</td><td/><td>{best.hits + best.misses}</td><td>{num(best.pod)}</td><td>{num(best.far)}</td><td>{num(best.csi)}</td><td/><td/></tr>}
     </Fragment>; })}</tbody></table></div>
     <p className="winter-eval-coverage">Per winter, ML BSS ({Object.keys(DAY_LABEL).map(d => `day ${d}`).join(' / ')}): {Object.values(data.folds).map(f => `${f.winter}: ${Object.values(f.scores).map(b => num(b.mos?.bss)).join(' / ')}`).join(' · ')}</p>

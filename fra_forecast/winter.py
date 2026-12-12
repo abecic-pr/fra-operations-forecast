@@ -29,10 +29,10 @@ LEVELS = ("none", "leicht", "mittel", "schwer")
 ORDER_LEAD_HOURS = 8  # the winter service must be ordered at least 8 h ahead (Philipp)
 ORDER_LEVEL = "mittel"
 SNOW_FIELDS = ("temperature_2m,dew_point_2m,precipitation,snowfall,snow_depth,freezing_level_height,weather_code,"
-               "temperature_850hPa,temperature_925hPa,soil_temperature_0cm")
+               "temperature_850hPa,temperature_925hPa,soil_temperature_0cm,cloud_cover")
 SNOW_UNITS = {"temperature_2m": "°C", "dew_point_2m": "°C", "precipitation": "mm", "snowfall": "cm",
               "snow_depth": "m", "freezing_level_height": "m", "temperature_850hPa": "°C",
-              "temperature_925hPa": "°C", "soil_temperature_0cm": "°C"}
+              "temperature_925hPa": "°C", "soil_temperature_0cm": "°C", "cloud_cover": "%"}
 RADAR_DIR = "https://opendata.dwd.de/weather/radar/composite/rv/"
 RY_DIR = "https://opendata.dwd.de/weather/radar/radolan/ry/"
 FRA = (50.0333, 8.5706)  # airport reference point; DWD station 01420 is 4 km west
@@ -72,7 +72,7 @@ def parse_snow_forecast(data, meta):
                      "temperature_c": temp, "dew_point_c": dew, "wet_bulb_c": wet_bulb(temp, dew),
                      "precipitation_mm": value("precipitation"), "snowfall_cm": value("snowfall"),
                      "snow_depth_m": value("snow_depth"), "freezing_level_m": value("freezing_level_height"),
-                     "weather_code": int(code) if code is not None else None,
+                     "weather_code": int(code) if code is not None else None, "cloud_cover_pct": value("cloud_cover"),
                      # Vertical profile (warm layer aloft → freezing rain) and ground surface temperature (ice, frost).
                      "t850_c": value("temperature_850hPa"), "t925_c": value("temperature_925hPa"),
                      "surface_temp_c": value("soil_temperature_0cm")})
@@ -386,7 +386,8 @@ def latest_radar(client):
 
 # --- Refresh ---------------------------------------------------------------------------------
 
-def build(now, snow_rows, radar, mos=None, observed=None):
+def build(now, snow_rows, radar, mos=None, observed=None, others=None):
+    """others: GFS and ECMWF hourly forecasts for snow-mos-v3 ({"gfs"|"ecmwf": {valid_time: {t, p, snow}}}), optional."""
     first = now.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
     by_time = {row["valid_time"]: row for row in snow_rows}
     # DWD MOSMIX for the same hour: an independent, post-processed benchmark with probabilities.
@@ -409,20 +410,32 @@ def build(now, snow_rows, radar, mos=None, observed=None):
                       "level": level, "probability": None, "reason_codes": reasons, "precip_type": kind,
                       "radar_nowcast_mm_h": rate, **{k: row.get(k) for k in (
                           "temperature_c", "dew_point_c", "wet_bulb_c", "precipitation_mm", "snowfall_cm",
-                          "snow_depth_m", "freezing_level_m", "weather_code", "model", "t850_c", "t925_c", "surface_temp_c")},
+                          "snow_depth_m", "freezing_level_m", "weather_code", "cloud_cover_pct", "model", "t850_c", "t925_c", "surface_temp_c")},
                       "warm_layer": warm_layer(row) if row.get("t850_c") is not None or row.get("t925_c") is not None else None,
                       "mosmix": mos_by_time.get(stamp)})
-    from . import snow_ml, snow_mos
-    artifact, mos_artifact = snow_ml.load_artifact(), snow_mos.load_artifact()
-    windows = snow_mos.predict_windows(hours, now, mos_artifact, artifact) if mos_artifact and artifact else [None] * len(hours)
+    from . import snow_ml, snow_mos, snow_mos_v3
+    artifact = snow_ml.load_artifact()
+    # The 6-hour model: snow-mos-v3 (ICON + GFS + ECMWF) when its coefficients exist, else snow-mos-v2 (ICON only).
+    mos_artifact = snow_mos_v3.load_artifact() or snow_mos.load_artifact()
+    if mos_artifact and artifact and mos_artifact["model_version"] == snow_mos_v3.MODEL_VERSION:
+        windows = snow_mos_v3.predict_windows(hours, now, mos_artifact, artifact, others)
+    elif mos_artifact and artifact:
+        windows = snow_mos.predict_windows(hours, now, mos_artifact, artifact)
+    else:
+        windows = [None] * len(hours)
     for h, pp, w in zip(hours, snow_ml.predict_hours(hours, now, artifact), windows):
-        # Hourly value from snow-pp-v1; the forecast-trained snow-mos-v2 adds the chance for the next 6 hours.
+        # Hourly value from snow-pp-v1; the forecast-trained 6-hour model adds the chance for the next 6 hours.
         h["ml"] = None if pp is None else {**pp, "model": snow_ml.MODEL_VERSION, "p_winter_6h": w,
-                                           "model_6h": snow_mos.MODEL_VERSION if w is not None else None}
+                                           "model_6h": mos_artifact["model_version"] if w is not None else None}
+    window_inputs = None
+    if mos_artifact and mos_artifact["model_version"] == snow_mos_v3.MODEL_VERSION:
+        window_inputs = {tag: bool((others or {}).get(tag)) for tag in snow_mos_v3.LIVE_MODELS}
+        window_inputs["ecmwf_max_lead_hours"] = snow_mos_v3.ECMWF_MAX_LEAD_H
     ml_meta = ({"model_version": artifact["model_version"], "status": artifact["status"], "target": artifact["target"],
                 "target_kind": artifact["target_kind"], "formula": artifact["formula"], "created_at": artifact["created_at"],
                 "window_model": ({"model_version": mos_artifact["model_version"], "target": mos_artifact["target"],
-                                  "best_threshold": mos_artifact.get("best_threshold"), "created_at": mos_artifact["created_at"]}
+                                  "best_threshold": mos_artifact.get("best_threshold"), "created_at": mos_artifact["created_at"],
+                                  "other_models_available": window_inputs}
                                  if mos_artifact else None)}
                if artifact else {"status": "unavailable"})
     first_type = next((h["precip_type"] for h in hours if h["precip_type"]), None) or (precip_type(hours[0]) if hours else None)
@@ -467,12 +480,14 @@ def refresh_winter(root, client, now=None, progress=print):
     mos = attempt("DWD MOSMIX", lambda: extra.mosmix(client), None)
     metar = attempt("EDDF METAR history", lambda: extra.metar_history(client)[0], [])
     station = attempt("DWD station 01420", lambda: extra.station_now(client), None)
+    from . import snow_mos_v3
+    others = attempt("GFS/ECMWF forecast", lambda: snow_mos_v3.other_models(client, LAT, LON), None)
     for error in errors:
         progress(f"  winter: {error['source']} unavailable: {error['error']}", flush=True)
     archive = _merge_metars(root, metar)
     observed = {"metar": archive[-1] if archive else None, "metar_last_24h": [m for m in archive if parse_time(m["time"]) >= now - timedelta(hours=24)],
                 "station": station}
-    result = build(now, snow, radar, mos, observed)
+    result = build(now, snow, radar, mos, observed, others)
     result["source_errors"] = errors
     write_json(root / "winter.json", result, compact=True)  # radar outlines make the indented file large
     # The regional field costs 36 forecast locations: refresh it at most hourly.

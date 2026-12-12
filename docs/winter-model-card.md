@@ -64,6 +64,13 @@ Status: **provisional**. This is a user-requested extension, not a deliverable o
 - **Live inputs differ from the training inputs:** the live forecast uses ICON-D2/EU (`icon_seamless`), while the calibration used ICON-EU.
 - **Converting it into service orders** needs Fraport's records, level definitions and costs.
 
+## Companion model: snow-mos-v3 (6-hour window, built, awaiting training)
+- **What changes against v2:** v3 adds the ICON weather code and cloud cover, plus GFS and ECMWF snowfall, precipitation and temperature as inputs. ECMWF is used only within 12 h.
+- **Leave-one-winter-out result of the same variant in the experiment:**
+  - BSS 0.42 / 0.40 / 0.34 against v2's 0.31 / 0.30 / 0.26.
+  - CSI 0.51 / 0.42 / 0.37 against v2's 0.30 / 0.32 / 0.34.
+- **Status:** v3 replaces v2 live once `snow-mos-v3.json` is trained. Details: `docs/winter-service.md`.
+
 ## Companion model: snow-mos-v2 (6-hour window)
 - **Output:** P(winter precipitation within the next 6 hours) at FRA, as `hours[].ml.p_winter_6h`. snow-pp-v1 stays the hourly value.
 - **How:** logistic regression on 6-h block features of the ICON forecast, including snow-pp-v1 hourly probabilities. Trained on archived icon_seamless runs 0–2 days ahead (Open-Meteo Previous Runs API, from March 2024) at 25 DWD lowland stations within 160 km of FRA.

@@ -1,18 +1,27 @@
-"""Training experiments for the 6-hour snow model: which change makes snow-mos-v2 better?
+"""Training experiments for the 6-hour snow model.
 
-Variants, all scored exactly like snow-mos-v2 (leave one winter out, FRA only, same blocks):
+Round 1 (12 Dec 2026): which change makes snow-mos-v2 better? All variants are scored exactly like
+snow-mos-v2 (leave one winter out, FRA only, same blocks):
   v2            today's features, logistic regression, 25 stations (reproduces snow-mos-v2)
   icon_extra    + more ICON fields: weather code, freezing level, cloud cover, 0 cm soil temperature
   multi_model   + GFS and ECMWF IFS at each station: snowfall yes/no, precipitation, minimum temperature
-  both          icon_extra + multi_model
+  both          icon_extra + multi_model (became snow-mos-v3)
   both_hgb      both, with gradient boosting (scikit-learn HistGradientBoosting) instead of logistic regression
   v2_fra_only   today's features, trained on FRA alone (do the 24 other stations help?)
 
+Round 2 (--round 2): what makes snow-mos-v3 better?
+  v3            snow-mos-v3's inputs and learner (the round-1 "both" variant)
+  v3_t850       + ICON 850 hPa temperature (minimum over the block), if the archive serves it
+  v3_obs        + persistence: was winter precipitation observed in the hour before the block? (newest run only)
+  v3_t850_obs   both additions
+  v3_c03        v3 with stronger regularisation (C = 0.3)
+  v3_avg        mean of logistic regression and gradient boosting on v3's inputs
+
 Missing inputs (a field the archive lacks, GFS before Dec 2024, ECMWF before Nov 2025 or for
 runs 1-2 days old) become 0 with an availability flag, so every block keeps its row.
-Nothing here changes the live model: results go to fra_forecast/models/snow-mos-experiments.json.
+Nothing here changes the live model: results go to fra_forecast/models/snow-mos-experiments[-2].json.
 
-    python -m fra_forecast.snow_mos_exp --data-dir data
+    python -m fra_forecast.snow_mos_exp --data-dir data [--round 2]
 """
 
 import argparse
@@ -26,9 +35,11 @@ from . import snow_ml, snow_mos
 from .domain import UTC, iso
 from .sources import SourceClient, write_json
 
-OUTPUT = snow_ml.MODEL_DIR / "snow-mos-experiments.json"
-BLOCKS = snow_ml.MODEL_DIR / "snow-mos-experiments-blocks.json"
+OUTPUT = {1: snow_ml.MODEL_DIR / "snow-mos-experiments.json", 2: snow_ml.MODEL_DIR / "snow-mos-experiments-2.json"}
+BLOCKS = {1: snow_ml.MODEL_DIR / "snow-mos-experiments-blocks.json", 2: snow_ml.MODEL_DIR / "snow-mos-experiments-2-blocks.json"}
 ICON_EXTRA = ("weather_code", "freezing_level_height", "cloud_cover", "soil_temperature_0cm")
+UPPER = ("temperature_850hPa",)
+ECMWF_DAYS = (0,)   # the ECMWF archive has the newest run only; live use must match training
 MODELS = (("gfs_seamless", "GFS", date(2024, 12, 1)), ("ecmwf_ifs025", "ECMWF IFS", date(2025, 11, 1)))
 MODEL_VARS = ("temperature_2m", "precipitation", "snowfall")
 SNOW_CODES = {71, 73, 75, 77, 85, 86}
@@ -41,14 +52,23 @@ ICON_FEATURES = ["wc_snow_fraction", "wc_freezing_fraction", "wc_liquid_fraction
                  "soil_t0_min", "soil_t0_available"]
 MODEL_FEATURES = [f"{tag}_{name}" for tag in ("gfs", "ecmwf") for name in ("available", "snow_yes", "log_p_sum", "t_min")] + \
                  ["models_snow_share"]
-VARIANTS = [
-    ("v2", ("base",), "logistic", "all"),
-    ("icon_extra", ("base", "icon"), "logistic", "all"),
-    ("multi_model", ("base", "models"), "logistic", "all"),
-    ("both", ("base", "icon", "models"), "logistic", "all"),
-    ("both_hgb", ("base", "icon", "models"), "hgb", "all"),
-    ("v2_fra_only", ("base",), "logistic", "fra"),
-]
+UPPER_FEATURES = ["t850_min", "t850_available"]
+OBS_FEATURES = ["obs_winter_last_hour", "obs_available"]
+V3 = ("base", "icon", "models")
+VARIANTS = {
+    1: [("v2", ("base",), "logistic", "all"),
+        ("icon_extra", ("base", "icon"), "logistic", "all"),
+        ("multi_model", ("base", "models"), "logistic", "all"),
+        ("both", V3, "logistic", "all"),
+        ("both_hgb", V3, "hgb", "all"),
+        ("v2_fra_only", ("base",), "logistic", "fra")],
+    2: [("v3", V3, "logistic", "all"),
+        ("v3_t850", V3 + ("upper",), "logistic", "all"),
+        ("v3_obs", V3 + ("obs",), "logistic", "all"),
+        ("v3_t850_obs", V3 + ("upper", "obs"), "logistic", "all"),
+        ("v3_c03", V3, "logistic_c0.3", "all"),
+        ("v3_avg", V3, "avg", "all")],
+}
 
 
 class RateLimited(SystemExit):
@@ -83,11 +103,11 @@ def fetch(client, lat, lon, end, model, variables, start):
     return out, notes
 
 
-def probe_icon_fields(client, progress):
+def probe_icon_fields(client, progress, fields=ICON_EXTRA):
     """Keep only the extra ICON fields the archive serves for today's run and the run a day earlier."""
     lat, lon = snow_mos.STATIONS[0][2], snow_mos.STATIONS[0][3]
     ok = []
-    for var in ICON_EXTRA:
+    for var in fields:
         data, notes = fetch(client, lat, lon, PROBE[1], snow_mos.MODEL, (var,), PROBE[0])
         short = snow_mos.SHORT[var]
         days = {d for v in data.values() for d, row in v.items() if short in row}
@@ -121,6 +141,21 @@ def icon_features(rows):
     return out
 
 
+def upper_features(rows):
+    values = [r["t850"] for r in rows if r and r.get("t850") is not None]
+    return [min(values), 1.0] if len(values) >= snow_mos.MIN_HOURS else [0.0, 0.0]
+
+
+def obs_features(hours, start, day):
+    """Persistence: winter precipitation reported in the hour ending at the block start (newest run only).
+
+    That hour is over before the block begins, like the latest METAR before a live 6-h window."""
+    if day != 0 or start not in hours:
+        return [0.0, 0.0]
+    label = snow_ml.labelled(hours[start])[1]
+    return [0.0, 0.0] if label is None else [float(label), 1.0]
+
+
 def model_block(rows):
     """One model's block summary, or None with too few hours."""
     rows = [r for r in rows if r and all(r.get(k) is not None for k in ("t", "p", "snow"))]
@@ -142,7 +177,9 @@ def model_features(summaries, icon_snow_yes):
     return out + [sum(votes) / len(votes)]
 
 
-def dataset(station, icon, others, hours, pp):
+def dataset(station, icon, others, hours, pp, comparators=None):
+    """Rows of block features per lead day. FRA rows also carry the baselines and comparator yes/no
+    forecasts that snow_mos.score_table reports (ECMWF and GFS as summarised, Météo-France if fetched)."""
     out = []
     for start in sorted({snow_mos.block_start(s) for s in icon}):
         if int(start[4:6]) not in snow_ml.COLD_MONTHS:
@@ -156,10 +193,19 @@ def dataset(station, icon, others, hours, pp):
             base = snow_mos.block_features(pp, rows, day * 24 + 3)
             if base is None:
                 continue
-            summaries = {m: model_block([f.get(s, {}).get(day) for s in stamps]) for m, f in others.items()}
+            summaries = {m: model_block([f.get(s, {}).get(day) for s in stamps]) if m != "ecmwf" or day in ECMWF_DAYS else None
+                         for m, f in others.items()}
             icon_yes = float(any(r and (r.get("snow") or 0) > 0 and (r.get("p") or 0) >= 0.1 for r in rows))
-            out.append({"station": station, "start": start, "winter": snow_ml.winter_of(start), "day": day, "y": y,
-                        "x": {"base": base, "icon": icon_features(rows), "models": model_features(summaries, icon_yes)}})
+            item = {"station": station, "start": start, "winter": snow_ml.winter_of(start), "day": day, "y": y,
+                    "x": {"base": base, "icon": icon_features(rows), "models": model_features(summaries, icon_yes),
+                          "upper": upper_features(rows), "obs": obs_features(hours, start, day)}}
+            if station == snow_mos.FRA and comparators is not None:
+                item["base"] = snow_mos.baselines(pp, rows, day * 24 + 3)
+                item["others"] = {"gfs_seamless": (summaries.get("gfs") or {}).get("snow_yes"),
+                                  "ecmwf_ifs025": (summaries.get("ecmwf") or {}).get("snow_yes"),
+                                  **{m: snow_mos.model_snowfall([f.get(s, {}).get(day) for s in stamps])
+                                     for m, f in comparators.items()}}
+            out.append(item)
     return out
 
 
@@ -168,15 +214,21 @@ def features(row, groups):
 
 
 def feature_names(groups):
-    names = {"base": snow_mos.FEATURES, "icon": ICON_FEATURES, "models": MODEL_FEATURES}
+    names = {"base": snow_mos.FEATURES, "icon": ICON_FEATURES, "models": MODEL_FEATURES,
+             "upper": UPPER_FEATURES, "obs": OBS_FEATURES}
     return [n for g in groups for n in names[g]]
 
 
 # --- Learners ----------------------------------------------------------------------------------
 def fit(learner, X, y):
-    if learner == "logistic":
-        model = snow_ml._fit_logistic(X, y, snow_mos.C)
+    if learner.startswith("logistic"):
+        c = float(learner.split("_c")[1]) if "_c" in learner else snow_mos.C
+        model = snow_ml._fit_logistic(X, y, c)
         return lambda rows: [snow_ml._logit(model, x) for x in rows], model
+    if learner == "avg":
+        lin, _ = fit("logistic", X, y)
+        hgb, _ = fit("hgb", X, y)
+        return lambda rows: [(a + b) / 2 for a, b in zip(lin(rows), hgb(rows))], None
     import numpy as np
     from sklearn.ensemble import HistGradientBoostingClassifier
     clf = HistGradientBoostingClassifier(learning_rate=0.05, max_iter=300, max_leaf_nodes=15, min_samples_leaf=80,
@@ -228,13 +280,8 @@ def drivers(rows, groups):
 
 
 # --- Run ---------------------------------------------------------------------------------------
-def build(data_dir, now=None, progress=print):
-    now = now or datetime.now(UTC)
-    pp = snow_ml.load_artifact()
-    if pp is None:
-        raise SystemExit("snow-pp-v1 is missing: run python -m fra_forecast.snow_ml first")
-    client = SourceClient(Path(data_dir) / "snow_ml")
-    icon_vars = probe_icon_fields(client, progress)
+def collect(client, pp, icon_vars, upper_vars=(), comparators=(), progress=print):
+    """Feature rows for all stations. comparators: extra models fetched at FRA only, as yes/no snowfall."""
     fra_hours, _ = snow_ml.station_hours(client, snow_mos.FRA)
     clim = snow_mos.block_climatology(fra_hours)
     rows, notes, coverage = [], [], []
@@ -247,22 +294,46 @@ def build(data_dir, now=None, progress=print):
         end = datetime.strptime(max(labelled), "%Y%m%d%H").date()
         icon, n1 = snow_mos.fetch(client, lat, lon, end)
         n2 = []
-        if icon_vars:
-            extra, n2 = fetch(client, lat, lon, end, snow_mos.MODEL, icon_vars, snow_mos.START)
-            merge(icon, extra)
+        for group in (icon_vars, upper_vars):
+            if group:
+                extra, n = fetch(client, lat, lon, end, snow_mos.MODEL, group, snow_mos.START)
+                merge(icon, extra)
+                n2 += n
         others = {}
         for model, label, first in MODELS:
             tag = "gfs" if model.startswith("gfs") else "ecmwf"
             others[tag], n3 = fetch(client, lat, lon, end, model, MODEL_VARS, first)
             notes += [f"{sid} {model}: {n}" for n in n3]
+        comp = None
+        if sid == snow_mos.FRA and comparators is not None:
+            comp = {}
+            for model in comparators:
+                comp[model], n4 = snow_mos.fetch(client, lat, lon, end, model, snow_mos.COMPARATOR_VARS)
+                notes += [f"{sid} {model}: {n}" for n in n4]
         notes += [f"{sid}: {n}" for n in n1 + n2]
-        part = dataset(sid, icon, others, hours, pp)
+        part = dataset(sid, icon, others, hours, pp, comp)
         rows += part
         covered = {tag: sum(1 for r in part if r["day"] == 0 and r["x"]["models"][4 * k] == 1.0) for k, tag in enumerate(("gfs", "ecmwf"))}
-        coverage.append({"id": sid, "name": name, "blocks": sum(1 for r in part if r["day"] == 0), **{f"{t}_blocks": c for t, c in covered.items()}})
+        coverage.append({"id": sid, "name": name, "latitude": lat, "longitude": lon,
+                         "blocks": sum(1 for r in part if r["day"] == 0),
+                         "event_blocks": sum(r["y"] for r in part if r["day"] == 0),
+                         **{f"{t}_blocks": c for t, c in covered.items()}})
         progress(f"{sid} {name}: {coverage[-1]['blocks']} blocks · GFS {covered['gfs']} · ECMWF {covered['ecmwf']}", flush=True)
+    return rows, clim, coverage, notes
+
+
+def build(data_dir, now=None, progress=print, round_no=1):
+    now = now or datetime.now(UTC)
+    pp = snow_ml.load_artifact()
+    if pp is None:
+        raise SystemExit("snow-pp-v1 is missing: run python -m fra_forecast.snow_ml first")
+    client = SourceClient(Path(data_dir) / "snow_ml")
+    icon_vars = probe_icon_fields(client, progress)
+    upper_vars = probe_icon_fields(client, progress, UPPER) if round_no == 2 else ()
+    rows, clim, coverage, notes = collect(client, pp, icon_vars, upper_vars, progress=progress)
+    variants = [v for v in VARIANTS[round_no] if "upper" not in v[1] or upper_vars]
     results, blocks = {}, {}
-    for name, groups, learner, stations in VARIANTS:
+    for name, groups, learner, stations in variants:
         progress(f"variant {name} …", flush=True)
         scores, items, preds = evaluate(rows, clim, groups, learner, stations)
         results[name] = {"inputs": list(groups), "learner": learner, "stations": stations,
@@ -271,18 +342,22 @@ def build(data_dir, now=None, progress=print):
             blocks = {"start": [r["start"] for r in items], "day": [r["day"] for r in items],
                       "winter": [r["winter"] for r in items], "observed": [r["y"] for r in items]}
         blocks[name] = [round(p, 4) for p in preds]
+    best_groups = max(((g, n) for n, g, l, _ in variants if l.startswith("logistic")),
+                      key=lambda t: results[t[1]]["pooled"].get("1", {}).get("bss", -9))[0]
     evaluation = {
-        "generated_at": iso(now), "baseline": "v2", "icon_fields_used": list(icon_vars),
+        "generated_at": iso(now), "round": round_no, "baseline": variants[0][0], "icon_fields_used": list(icon_vars),
+        "upper_fields_used": list(upper_vars),
         "comparators_as_inputs": [{"model": m, "label": label, "archive_from": str(first)} for m, label, first in MODELS],
         "target": "winter precipitation reported in any hour of a 6-h block at FRA (weather event, not a service order)",
         "method": "Leave one winter out (2024/25, 2025/26, 2026/27 from 15 Oct): each FRA winter is predicted by a model "
                   "fitted on all other winters; scores pooled over FRA test blocks; the same blocks for every variant.",
         "training_blocks": len(rows), "training_event_blocks": sum(r["y"] for r in rows), "stations": coverage,
-        "variants": results, "drivers_both": drivers(rows, ("base", "icon", "models")), "notes": notes[:40],
+        "variants": results, "drivers_both": drivers(rows, V3),
+        "drivers_best_logistic": {"inputs": list(best_groups), "coefficients": drivers(rows, best_groups)}, "notes": notes[:40],
     }
-    write_json(OUTPUT, evaluation)
-    write_json(BLOCKS, {"description": "FRA test blocks (6 h, UTC start) with each variant's leave-one-winter-out probability",
-                        "columns": blocks})
+    write_json(OUTPUT[round_no], evaluation)
+    write_json(BLOCKS[round_no], {"description": "FRA test blocks (6 h, UTC start) with each variant's leave-one-winter-out probability",
+                                  "columns": blocks})
     return evaluation
 
 
@@ -298,8 +373,9 @@ def summary(evaluation):
             cells.append(f"{s.get('bss', float('nan')):6.3f} {b.get('csi') or 0:.3f} {b.get('pod') or 0:.2f} {b.get('far') or 0:.2f} @{b.get('threshold', 0):.2f}")
         worst = min((s.get("bss", 9) for f in v["folds"].values() for s in f["scores"].values()), default=float("nan"))
         lines.append(f"{name:14} | " + " | ".join(cells) + f" | {worst:.3f}")
-    lines.append("strongest inputs (variant both, standardised logistic coefficients): " +
-                 ", ".join(f"{d['feature']} {d['coefficient']:+.2f}" for d in evaluation["drivers_both"][:8]))
+    best = evaluation.get("drivers_best_logistic") or {"inputs": list(V3), "coefficients": evaluation["drivers_both"]}
+    lines.append(f"strongest inputs ({'+'.join(best['inputs'])}, standardised logistic coefficients): " +
+                 ", ".join(f"{d['feature']} {d['coefficient']:+.2f}" for d in best["coefficients"][:8]))
     if evaluation.get("notes"):
         lines.append(f"notes ({len(evaluation['notes'])}): {evaluation['notes'][:3]}")
     return "\n".join(lines)
@@ -308,8 +384,10 @@ def summary(evaluation):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--data-dir", default="data")
+    parser.add_argument("--round", type=int, choices=(1, 2), default=1,
+                        help="1: the experiments that led to snow-mos-v3; 2: what makes snow-mos-v3 better")
     args = parser.parse_args()
-    print(summary(build(args.data_dir)))
+    print(summary(build(args.data_dir, round_no=args.round)))
 
 
 if __name__ == "__main__":

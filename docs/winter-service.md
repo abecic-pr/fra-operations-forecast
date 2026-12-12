@@ -94,6 +94,26 @@ The archive cannot give more years: values are filled from about March 2024. The
   - `hours[].ml.p_winter_precip` stays snow-pp-v1.
 - **Lead times are approximate:** day 0 ≈ 0–3 h, day 1 ≈ 24–27 h, day 2 ≈ 48–51 h. Run publication delays are not checked.
 
+## Forecast-trained model `snow-mos-v3` (12 Dec 2026, built, training on the Mac pending)
+
+`fra_forecast/snow_mos_v3.py` builds the round-1 experiment variant `both`. That variant beat snow-mos-v2 at FRA on Brier skill and best-threshold CSI at every lead (see the experiments below).
+- **Inputs:** snow-mos-v2's ICON block features, plus:
+  - the ICON weather code: the share of snow, freezing and liquid codes in the block;
+  - ICON mean cloud cover;
+  - GFS (`gfs_seamless`) and ECMWF IFS (`ecmwf_ifs025`) at the same point: snowfall yes/no, log precipitation sum and minimum 2 m temperature, each with an availability flag;
+  - the share of models that forecast snow.
+- **Logistic regression** fitted on 25 DWD stations and scored at FRA by leaving one winter out. The scores are pooled in the same format as v2.
+- **ECMWF and lead time:** the ECMWF archive has the newest run only, so the model learned ECMWF at the shortest lead only. Live, ECMWF is used only for windows starting within 12 h (`ECMWF_MAX_LEAD_H`); later windows get the ECMWF flag 0, as in training. Missing GFS or ECMWF input is a 0 flag, never a filled-in value.
+- **Train and export:** `python -m fra_forecast.snow_mos_v3 --data-dir data` writes these files to `fra_forecast/models/`:
+  - `snow-mos-v3.json`: the coefficients;
+  - `snow-mos-v3-evaluation.json`;
+  - `snow-mos-v3-blocks.json`: every FRA test block.
+
+  The run reuses the cached Previous Runs months from the experiments, plus Météo-France at FRA, which was cached by the v2 run.
+- **Live:** `refresh_winter` also fetches GFS and ECMWF from `api.open-meteo.com` (`forecast_other_models`, 56 h). `winter.build` uses snow-mos-v3 when `snow-mos-v3.json` exists, otherwise snow-mos-v2. If the GFS or ECMWF request fails, v3 still runs, with those flags at 0. This is recorded in `ml.window_model.other_models_available`.
+- **Tested here:** the unit tests include a check that the same forecast hours give the same feature vector in training and live. A synthetic dry run of the build passed. The live GFS/ECMWF request could not be tested in this environment (Open-Meteo returned 429); its parser is tested with a fixture.
+- **Caveat:** v3 was chosen as the best of six variants on the same test winters, so the gain on new winters is likely a little smaller. Bootstrap intervals come from `snow-mos-v3-blocks.json`.
+
 ## Training experiments for the 6-hour model (12 Dec 2026, run on Philipp's Mac)
 
 `python -m fra_forecast.snow_mos_exp --data-dir data` compares six variants with the same leave-one-winter-out test at FRA and writes `fra_forecast/models/snow-mos-experiments.json`. The live model is not changed.
@@ -147,7 +167,19 @@ The inputs are correlated, so the sign of a single coefficient should not be ove
 - ECMWF is archived only from Nov 2025 and only for the newest run (day 0). At days 1–2 the model therefore runs with the ECMWF flag at 0, and live use must keep it that way unless the model is retrained.
 - Bootstrap intervals are still to come; they need `snow-mos-experiments-blocks.json` from the next run.
 
-**Status:** this is a candidate snow-mos-v3, not implemented live. Going live needs live GFS and ECMWF fetches in the forecast path and a v3 model export. The live model is still snow-mos-v2.
+**Status (updated):** built as `snow_mos_v3.py`, see above; it goes live once `snow-mos-v3.json` is trained and committed. Previously: a candidate snow-mos-v3, not implemented live. Going live needs live GFS and ECMWF fetches in the forecast path and a v3 model export. The live model is still snow-mos-v2.
+
+### Round 2: what makes snow-mos-v3 better (code ready, run pending)
+
+`python -m fra_forecast.snow_mos_exp --data-dir data --round 2` writes `snow-mos-experiments-2.json` and `-2-blocks.json`. It uses the same leave-one-winter-out test at FRA as round 1.
+- `v3`: snow-mos-v3 as trained (the reference).
+- `v3_t850`: adds the ICON 850 hPa minimum temperature, if the Previous Runs archive serves it (probed first; a new fetch per station).
+- `v3_obs`: adds persistence, i.e. whether winter precipitation was reported in the hour that ends at the block start. Newest run only; that hour is over before the block, like the last METAR before a live window. Going live would need the latest station or METAR observation as an input.
+- `v3_t850_obs`: both additions.
+- `v3_c03`: stronger regularisation (C = 0.3).
+- `v3_avg`: the mean of logistic regression and gradient boosting.
+
+The same rule applies: a variant replaces snow-mos-v3 only if it beats v3 on BSS and CSI at every lead, and only by a margin that is not just the luck of picking the best of six.
 
 ## Not implemented / open
 
