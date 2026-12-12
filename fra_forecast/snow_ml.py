@@ -199,18 +199,39 @@ def _num(value):
     return None if v <= -999 else v
 
 
-def station_hours(client):
-    """Merged hourly DWD rows for 01420 keyed by UTC hour 'YYYYMMDDHH' (DWD hourly times are UTC from 2000)."""
+_LISTINGS = {}
+
+
+def _historical_name(client, folder, prefix, station):
+    """Find the station's historical file name (its date range differs per station) in the DWD folder listing."""
+    import re
+    if (folder, prefix) not in _LISTINGS:
+        body, _ = client.get("dwd_hourly_listing", f"{DWD}{folder}/historical/", store=False)
+        _LISTINGS[(folder, prefix)] = body.decode("latin-1")
+    found = re.findall(rf"stundenwerte_{prefix}_{station}_\d{{8}}_\d{{8}}_hist\.zip", _LISTINGS[(folder, prefix)])
+    return found[0] if found else None
+
+
+def station_hours(client, station=STATION, since="2000010100"):
+    """Merged hourly DWD rows for one station keyed by UTC hour 'YYYYMMDDHH' (DWD hourly times are UTC from 2000)."""
     hours, sources = {}, []
     for key, (folder, prefix, stem) in PRODUCTS.items():
-        for part, name in (("historical", f"stundenwerte_{prefix}_{STATION}_{stem}_hist.zip"),
-                           ("recent", f"stundenwerte_{prefix}_{STATION}_akt.zip")):
+        hist = (f"stundenwerte_{prefix}_{STATION}_{stem}_hist.zip" if station == STATION
+                else _historical_name(client, folder, prefix, station))
+        for part, name in (("historical", hist), ("recent", f"stundenwerte_{prefix}_{station}_akt.zip")):
+            if not name:
+                continue
             url = f"{DWD}{folder}/{part}/{name}"
-            body, meta = client.get(f"dwd_hourly_{key}", url, immutable=True)
+            try:
+                body, meta = client.get(f"dwd_hourly_{key}", url, immutable=True)
+            except Exception:
+                if station == STATION:
+                    raise
+                continue  # another station without this product: its hours stay unlabelled
             sources.append({"url": url, "sha256": meta["sha256"], "fetched_at": meta["fetched_at"]})
             for row in _product_rows(body):
                 stamp = row["MESS_DATUM"]
-                if stamp < "2000010100":
+                if stamp < since:
                     continue
                 h = hours.setdefault(stamp, {})
                 if key == "ww":
