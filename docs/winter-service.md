@@ -51,20 +51,32 @@ Model card: `docs/winter-model-card.md`. Code: `fra_forecast/snow_ml.py`. Coeffi
 - **Output:** `hours[].ml = {p_winter_precip, p_precip, p_winter_if_precip}`, plus metadata in `ml`. The rule-based level and order stay unchanged, and `hours[].probability` (service level) stays null.
 - **Dashboard:** the hero shows the highest P in 48 h. A yellow "ML" row sits in the timeline. The hour detail breaks P into its factors. The "Snow model" section shows the curve and both tests. The live log evaluation also scores `ml`.
 
-## Forecast-trained model `snow-mos-v2` (12 Dec 2026, code ready, training pending)
+## Forecast-trained model `snow-mos-v2` (12 Dec 2026, trained, provisional, live)
 
 `fra_forecast/snow_mos.py` learns from archived icon_seamless forecasts. They come from the Open-Meteo Previous Runs API: the newest run (day 0) and the runs 1 and 2 days earlier.
 
 v1 was run on Philipp's Mac and was not adopted. Its probabilities beat the rule at 1–2 days, but it did not clearly beat snow-pp-v1, and it found only about 1 in 5 events at the 50 % threshold. v2 changes three things and adds data:
 - **6-hour blocks:** the target is winter precipitation in any hour of a 6-h block (00–06, 06–12, 12–18, 18–24 UTC). This is less sensitive to timing errors than single hours. Live output is `hours[].ml.p_winter_6h`, for the 6 h starting at that hour.
-- **Leave one winter out:** each FRA winter (2023/24 from March, 2024/25, 2025/26, and 2026/27 from 15 Oct) is predicted by a model fitted on all other winters. 2026/27 starts at 15 Oct so it does not overlap the snow-pp-v1 precipitation calibration.
+- **Leave one winter out:** each FRA test winter (2024/25, 2025/26, and 2026/27 from 15 Oct) is predicted by a model fitted on all other winters at all stations. March–April 2024 (winter 2023/24) is used for training only. 2026/27 starts at 15 Oct so it does not overlap the snow-pp-v1 precipitation calibration.
 - **Thresholds:** POD, FAR and CSI from 5 % to 50 %. The best-CSI threshold is reported per lead. The final threshold needs Fraport's costs of a missed or an unnecessary order.
 - **25 DWD stations** within 160 km of FRA and below 400 m add training blocks. Their labels come from the same DWD hourly products as FRA. Scores are reported for FRA only.
 
 The archive cannot give more years: values are filled from about March 2024. The 850 hPa temperature returns HTTP 400 there, so v2 does not use it.
 - **Features (per block):** snow-pp-v1 logit of the wettest hour, maximum hourly snow-pp-v1 probability, summed and maximum precipitation, wet-hour fraction, ICON snowfall fraction, minimum and mean wet-bulb, lead in days.
 - **Comparators:** monthly climatology, rule type, ICON snowfall with precipitation, snow-pp-v1 (any hour in the block).
-- **Command:** `python -m fra_forecast.snow_mos --data-dir data` writes `fra_forecast/models/snow-mos-v2.json` and `snow-mos-v2-evaluation.json`. This container cannot reach the API. Commit the JSON only if v2 beats snow-pp-v1 at FRA.
+- **Result (trained on Philipp's Mac, 12 Dec 2026):** 174,051 training blocks (three leads), 8,403 with winter precipitation, 25 stations. FRA test: 1,919 blocks per lead, 99 with winter precipitation.
+
+  | BSS vs monthly climatology, FRA, all test winters | day 0 (0–3 h) | day 1 (~24 h) | day 2 (~48 h) |
+  |---|---|---|---|
+  | Rule (wet-bulb) | 0.096 | −0.103 | −0.092 |
+  | ICON snowfall with precipitation | 0.162 | 0.162 | 0.118 |
+  | snow-pp-v1 (any hour in block) | 0.187 | 0.145 | 0.125 |
+  | **snow-mos-v2** | **0.306** | **0.301** | **0.258** |
+
+  - Per winter, MOS BSS (day 0 / 1 / 2): 2024/25 0.23 / 0.15 / 0.16; 2025/26 0.38 / 0.43 / 0.32; 2026/27 0.21 / 0.27 / 0.39 (only 7 event blocks).
+  - Best-CSI thresholds: 0.25 / 0.30 / 0.20. At those thresholds POD is 0.33 / 0.37 / 0.44, FAR 0.25 / 0.32 / 0.41, CSI 0.30 / 0.32 / 0.34. The rule's CSI is 0.30 / 0.29 / 0.31, with FAR 0.34 / 0.51 / 0.50. The yes/no gain is small; the probability gain is large.
+  - Uncertainty: 99 FRA event blocks across three winters. Differences under about 0.05 BSS are not reliable.
+- **Command:** `python -m fra_forecast.snow_mos --data-dir data` writes `fra_forecast/models/snow-mos-v2.json` and `snow-mos-v2-evaluation.json`. This container cannot reach the API. v2 beat snow-pp-v1 at every lead, so both JSON files are committed.
 - **Once the JSON exists:**
   - `hours[].ml.p_winter_6h` and `model_6h` are set.
   - Top-level `ml.window_model` names the model and its best thresholds.

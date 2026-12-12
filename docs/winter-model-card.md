@@ -63,3 +63,9 @@ Status: **provisional**. This is a user-requested extension, not a deliverable o
 - **The precipitation calibration and σ come from April–October,** mostly summer.
 - **Live inputs differ from the training inputs:** the live forecast uses ICON-D2/EU (`icon_seamless`), while the calibration used ICON-EU.
 - **Converting it into service orders** needs Fraport's records, level definitions and costs.
+
+## Companion model: snow-mos-v2 (6-hour window)
+- **Output:** P(winter precipitation within the next 6 hours) at FRA, as `hours[].ml.p_winter_6h`. snow-pp-v1 stays the hourly value.
+- **How:** logistic regression on 6-h block features of the ICON forecast, including snow-pp-v1 hourly probabilities. Trained on archived icon_seamless runs 0–2 days ahead (Open-Meteo Previous Runs API, from March 2024) at 25 DWD lowland stations within 160 km of FRA.
+- **Quality at FRA, leave one winter out (2024/25–2026/27):** BSS 0.31 / 0.30 / 0.26 at about 0–3 h / 24 h / 48 h, against 0.19 / 0.14 / 0.13 for snow-pp-v1 and 0.16 / 0.16 / 0.12 for ICON snowfall. Details: `docs/winter-service.md` and `fra_forecast/models/snow-mos-v2-evaluation.json`.
+- **Limits:** 99 FRA event blocks; lead times approximate (run publication delay not checked); the label is an observed weather event, not a service order.
