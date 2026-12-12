@@ -94,7 +94,7 @@ The archive cannot give more years: values are filled from about March 2024. The
   - `hours[].ml.p_winter_precip` stays snow-pp-v1.
 - **Lead times are approximate:** day 0 ≈ 0–3 h, day 1 ≈ 24–27 h, day 2 ≈ 48–51 h. Run publication delays are not checked.
 
-## Training experiments for the 6-hour model (12 Dec 2026, code ready, run pending)
+## Training experiments for the 6-hour model (12 Dec 2026, run on Philipp's Mac)
 
 `python -m fra_forecast.snow_mos_exp --data-dir data` compares six variants with the same leave-one-winter-out test at FRA and writes `fra_forecast/models/snow-mos-experiments.json`. The live model is not changed.
 - `v2`: today's features. This reproduces snow-mos-v2.
@@ -105,6 +105,49 @@ The archive cannot give more years: values are filled from about March 2024. The
 
 A variant replaces snow-mos-v2 only if it beats it at FRA on both Brier skill and best-threshold CSI. A variant that uses GFS or ECMWF also needs those models in the live forecast.
 If Open-Meteo's rate limit stops the run, loaded months stay cached: start the same command again later.
+
+### Result of the run on 12 Dec 2026
+
+- The ICON archive serves `weather_code` and `cloud_cover`; `freezing_level_height` and `soil_temperature_0cm` are not available and were dropped.
+- Training data: 174,051 blocks at 25 stations, 8,403 of them with winter precipitation. FRA has 2,334 blocks, 1,712 with GFS and 929 with ECMWF.
+- Scored at FRA with leave-one-winter-out. CSI, POD and FAR are taken at each variant's best-CSI threshold, which is shown after `@`.
+
+| Variant | Day 0 BSS / CSI / POD / FAR | Day 1 BSS / CSI / POD / FAR | Day 2 BSS / CSI / POD / FAR | Worst-winter BSS |
+|---|---|---|---|---|
+| v2 | 0.306 / 0.300 / 0.33 / 0.25 @0.25 | 0.301 / 0.319 / 0.37 / 0.32 @0.30 | 0.258 / 0.341 / 0.44 / 0.41 @0.20 | 0.149 |
+| icon_extra | 0.402 / 0.411 / 0.47 / 0.22 @0.30 | 0.363 / 0.373 / 0.41 / 0.21 @0.40 | 0.300 / 0.361 / 0.66 / 0.56 @0.15 | 0.209 |
+| multi_model | 0.348 / 0.427 / 0.47 / 0.19 @0.15 | 0.357 / 0.397 / 0.47 / 0.27 @0.20 | 0.317 / 0.353 / 0.56 / 0.51 @0.10 | 0.146 |
+| **both** | **0.415 / 0.509 / 0.56 / 0.14 @0.20** | **0.399 / 0.419 / 0.49 / 0.27 @0.25** | **0.341 / 0.371 / 0.43 / 0.28 @0.25** | 0.203 |
+| both_hgb | 0.480 / 0.528 / 0.66 / 0.27 @0.15 | 0.383 / 0.406 / 0.53 / 0.36 @0.20 | 0.312 / 0.346 / 0.47 / 0.42 @0.20 | 0.154 |
+| v2_fra_only | 0.298 / 0.292 / 0.33 / 0.30 @0.25 | 0.273 / 0.295 / 0.33 / 0.28 @0.40 | 0.240 / 0.309 / 0.38 / 0.39 @0.20 | 0.114 |
+
+**Strongest inputs of `both`** (standardised logistic coefficients):
+
+| Input | Coefficient |
+|---|---|
+| `logit_pp_any` | +4.69 |
+| `wet_fraction` | −1.11 |
+| `gfs_t_min` | −1.07 |
+| `log_p_sum` | −0.83 |
+| `cloud_cover_mean` | +0.81 |
+| `tw_min` | +0.79 |
+| `wc_liquid_fraction` | +0.58 |
+| `wc_snow_fraction` | +0.49 |
+
+The inputs are correlated, so the sign of a single coefficient should not be over-read.
+
+**Reading:**
+- `both` (logistic) beats v2 on BSS and best-threshold CSI at every lead, which meets the replacement rule. Its worst winter also improves from 0.149 to 0.203.
+- `both_hgb` is best at day 0 only and varies more between winters.
+- Training on FRA alone is worse at every lead, so the 24 other stations help.
+
+**Caveats:**
+- The best of six variants carries some selection luck.
+- Thresholds are picked on the test predictions, as they are for every variant.
+- ECMWF is archived only from Nov 2025 and only for the newest run (day 0). At days 1–2 the model therefore runs with the ECMWF flag at 0, and live use must keep it that way unless the model is retrained.
+- Bootstrap intervals are still to come; they need `snow-mos-experiments-blocks.json` from the next run.
+
+**Status:** this is a candidate snow-mos-v3, not implemented live. Going live needs live GFS and ECMWF fetches in the forecast path and a v3 model export. The live model is still snow-mos-v2.
 
 ## Not implemented / open
 
