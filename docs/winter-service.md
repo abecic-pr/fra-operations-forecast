@@ -76,6 +76,16 @@ The archive cannot give more years: values are filled from about March 2024. The
   - Per winter, MOS BSS (day 0 / 1 / 2): 2024/25 0.23 / 0.15 / 0.16; 2025/26 0.38 / 0.43 / 0.32; 2026/27 0.21 / 0.27 / 0.39 (only 7 event blocks).
   - Best-CSI thresholds: 0.25 / 0.30 / 0.20. At those thresholds POD is 0.33 / 0.37 / 0.44, FAR 0.25 / 0.32 / 0.41, CSI 0.30 / 0.32 / 0.34. The rule's CSI is 0.30 / 0.29 / 0.31, with FAR 0.34 / 0.51 / 0.50. The yes/no gain is small; the probability gain is large.
   - Uncertainty: 99 FRA event blocks across three winters. Differences under about 0.05 BSS are not reliable.
+  - **Other models (run of 12 Dec 2026, snowfall with precipitation, yes/no):** each is scored on the blocks its Previous Runs archive covers, with the MOS on the same blocks. "Fair BSS" turns yes/no into the leave-one-winter-out event rate after yes and after no. CSI for the MOS uses its best threshold on those blocks.
+
+    | Comparator (blocks, events) | lead | fair BSS model / MOS | CSI model / MOS |
+    |---|---|---|---|
+    | GFS, from Dec 2024 (1,656, 94) | day 0 / 1 / 2 | 0.26 / 0.31 · 0.23 / 0.31 · 0.12 / 0.26 | 0.37 / 0.29 · 0.36 / 0.33 · 0.29 / 0.35 |
+    | ECMWF IFS, from 20 Nov 2025, day 0 only (873, 57) | day 0 | 0.24 / 0.36 | 0.41 / 0.38 |
+    | Météo-France, all blocks (1,919, 99) | day 0 / 1 / 2 | 0.17 / 0.31 · 0.12 / 0.30 · 0.09 / 0.26 | 0.21 / 0.30 · 0.18 / 0.32 · 0.32 / 0.34 |
+    | ICON snowfall, all blocks | day 0 / 1 / 2 | 0.19 / 0.31 · 0.14 / 0.30 · 0.14 / 0.26 | 0.24 / 0.30 · 0.27 / 0.32 · 0.25 / 0.34 |
+
+  - Finding: the MOS wins every probability comparison. For yes/no detection GFS (day 0 and 1) and ECMWF (day 0) beat it. Next step, not yet tested: GFS and ECMWF snowfall as extra MOS features (their shorter archives limit training).
 - **Command:** `python -m fra_forecast.snow_mos --data-dir data` writes `fra_forecast/models/snow-mos-v2.json` and `snow-mos-v2-evaluation.json`. This container cannot reach the API. v2 beat snow-pp-v1 at every lead, so both JSON files are committed.
 - **Once the JSON exists:**
   - `hours[].ml.p_winter_6h` and `model_6h` are set.
