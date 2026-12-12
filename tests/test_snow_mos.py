@@ -85,3 +85,15 @@ class ComparatorTests(unittest.TestCase):
         self.assertEqual(out["m"]["n"], 2)
         self.assertEqual(out["m"]["mos_same_blocks"]["n"], 2)
         self.assertEqual(out["m"]["yes_no"]["hits"], 1)
+
+
+class BlockTableTests(unittest.TestCase):
+    def test_columns_line_up(self):
+        items = [{"start": "2025010100", "day": 0, "winter": 2024, "y": 1,
+                  "base": {"rule": 1.0, "icon_snowfall": 0.0, "snow_pp_v1": 0.42}, "others": {"gfs_seamless": 1.0}},
+                 {"start": "2025010106", "day": 1, "winter": 2024, "y": 0,
+                  "base": {"rule": 0.0, "icon_snowfall": 0.0, "snow_pp_v1": 0.01}, "others": {"gfs_seamless": None}}]
+        cols = snow_mos.block_table(items, [0.61234, 0.02])["columns"]
+        self.assertEqual(cols["mos"], [0.6123, 0.02])
+        self.assertEqual(cols["gfs_seamless"], [1.0, None])
+        self.assertEqual({len(v) for v in cols.values()}, {2})

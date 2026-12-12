@@ -31,6 +31,7 @@ from .sources import SourceClient, write_json
 MODEL_VERSION = "snow-mos-v2"
 ARTIFACT = snow_ml.MODEL_DIR / f"{MODEL_VERSION}.json"
 EVALUATION = snow_ml.MODEL_DIR / f"{MODEL_VERSION}-evaluation.json"
+BLOCKS = snow_ml.MODEL_DIR / f"{MODEL_VERSION}-blocks.json"
 URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
 MODEL = "icon_seamless"
 DAYS = (0, 1, 2)
@@ -371,7 +372,26 @@ def build(data_dir, now=None, progress=print):
     }
     write_json(ARTIFACT, artifact)
     write_json(EVALUATION, evaluation)
+    write_json(BLOCKS, block_table(fra_items, fra_preds))
     return artifact, evaluation
+
+
+def block_table(items, preds):
+    """Every FRA test block with its out-of-fold MOS probability and the comparators' forecasts, as columns.
+
+    Lets the results page show single events and bootstrap uncertainty without retraining."""
+    others = sorted({m for r in items for m in r.get("others", {})})
+    table = {"start": [], "day": [], "winter": [], "observed": [], "mos": [], "rule": [], "icon_snowfall": [], "snow_pp_v1": []}
+    table.update({m: [] for m in others})
+    for r, p in zip(items, preds):
+        table["start"].append(r["start"]); table["day"].append(r["day"]); table["winter"].append(r["winter"])
+        table["observed"].append(r["y"]); table["mos"].append(round(p, 4))
+        for name in ("rule", "icon_snowfall", "snow_pp_v1"):
+            table[name].append(round(r["base"][name], 4))
+        for m in others:
+            table[m].append(r.get("others", {}).get(m))
+    return {"model_version": MODEL_VERSION, "description": "FRA test blocks (6 h, UTC start), leave-one-winter-out MOS "
+            "probability and comparator forecasts (yes/no as 1/0, null if the archive lacks the block)", "columns": table}
 
 
 # --- Live ---------------------------------------------------------------------------------------

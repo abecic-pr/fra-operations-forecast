@@ -27,6 +27,7 @@ from .domain import UTC, iso
 from .sources import SourceClient, write_json
 
 OUTPUT = snow_ml.MODEL_DIR / "snow-mos-experiments.json"
+BLOCKS = snow_ml.MODEL_DIR / "snow-mos-experiments-blocks.json"
 ICON_EXTRA = ("weather_code", "freezing_level_height", "cloud_cover", "soil_temperature_0cm")
 MODELS = (("gfs_seamless", "GFS", date(2024, 12, 1)), ("ecmwf_ifs025", "ECMWF IFS", date(2025, 11, 1)))
 MODEL_VARS = ("temperature_2m", "precipitation", "snowfall")
@@ -199,7 +200,7 @@ def evaluate(rows, clim, groups, learner, stations):
                               "train_events": sum(r["y"] for r in train), "scores": day_scores(test, p, clim)}
         items += test
         preds += p
-    return {"pooled": day_scores(items, preds, clim), "folds": folds}
+    return {"pooled": day_scores(items, preds, clim), "folds": folds}, items, preds
 
 
 def day_scores(items, preds, clim):
@@ -260,11 +261,16 @@ def build(data_dir, now=None, progress=print):
         covered = {tag: sum(1 for r in part if r["day"] == 0 and r["x"]["models"][4 * k] == 1.0) for k, tag in enumerate(("gfs", "ecmwf"))}
         coverage.append({"id": sid, "name": name, "blocks": sum(1 for r in part if r["day"] == 0), **{f"{t}_blocks": c for t, c in covered.items()}})
         progress(f"{sid} {name}: {coverage[-1]['blocks']} blocks · GFS {covered['gfs']} · ECMWF {covered['ecmwf']}", flush=True)
-    results = {}
+    results, blocks = {}, {}
     for name, groups, learner, stations in VARIANTS:
         progress(f"variant {name} …", flush=True)
+        scores, items, preds = evaluate(rows, clim, groups, learner, stations)
         results[name] = {"inputs": list(groups), "learner": learner, "stations": stations,
-                         "features": feature_names(groups), **evaluate(rows, clim, groups, learner, stations)}
+                         "features": feature_names(groups), **scores}
+        if not blocks:
+            blocks = {"start": [r["start"] for r in items], "day": [r["day"] for r in items],
+                      "winter": [r["winter"] for r in items], "observed": [r["y"] for r in items]}
+        blocks[name] = [round(p, 4) for p in preds]
     evaluation = {
         "generated_at": iso(now), "baseline": "v2", "icon_fields_used": list(icon_vars),
         "comparators_as_inputs": [{"model": m, "label": label, "archive_from": str(first)} for m, label, first in MODELS],
@@ -275,6 +281,8 @@ def build(data_dir, now=None, progress=print):
         "variants": results, "drivers_both": drivers(rows, ("base", "icon", "models")), "notes": notes[:40],
     }
     write_json(OUTPUT, evaluation)
+    write_json(BLOCKS, {"description": "FRA test blocks (6 h, UTC start) with each variant's leave-one-winter-out probability",
+                        "columns": blocks})
     return evaluation
 
 
