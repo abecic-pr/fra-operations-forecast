@@ -412,13 +412,18 @@ def build(now, snow_rows, radar, mos=None, observed=None):
                           "snow_depth_m", "freezing_level_m", "weather_code", "model", "t850_c", "t925_c", "surface_temp_c")},
                       "warm_layer": warm_layer(row) if row.get("t850_c") is not None or row.get("t925_c") is not None else None,
                       "mosmix": mos_by_time.get(stamp)})
-    from . import snow_ml
-    artifact = snow_ml.load_artifact()
-    for h, ml in zip(hours, snow_ml.predict_hours(hours, now, artifact)):
-        h["ml"] = ml
-    ml_meta = ({"model_version": artifact["model_version"], "status": artifact["status"], "target": artifact["target"],
-                "target_kind": artifact["target_kind"], "formula": artifact["formula"], "created_at": artifact["created_at"]}
-               if artifact else {"status": "unavailable"})
+    from . import snow_ml, snow_mos
+    artifact, mos_artifact = snow_ml.load_artifact(), snow_mos.load_artifact()
+    pp_values = snow_ml.predict_hours(hours, now, artifact)
+    mos_values = snow_mos.predict_hours(hours, now, mos_artifact, artifact) if mos_artifact and artifact else [None] * len(hours)
+    for h, pp, mos in zip(hours, pp_values, mos_values):
+        # The forecast-trained model (MOS) is preferred once it exists; snow-pp-v1 stays as the decomposition.
+        h["ml"] = None if pp is None else ({**pp, "p_winter_precip": mos, "model": snow_mos.MODEL_VERSION, "pp_p_winter_precip": pp["p_winter_precip"]}
+                                           if mos is not None else {**pp, "model": snow_ml.MODEL_VERSION})
+    used = mos_artifact if mos_artifact and artifact else artifact
+    ml_meta = ({"model_version": used["model_version"], "status": used["status"], "target": used["target"],
+                "target_kind": used["target_kind"], "formula": used["formula"], "created_at": used["created_at"]}
+               if used else {"status": "unavailable"})
     first_type = next((h["precip_type"] for h in hours if h["precip_type"]), None) or (precip_type(hours[0]) if hours else None)
     if radar and radar.get("cells") is not None:
         wet = hours[0].get("wet_bulb_c") if hours else None

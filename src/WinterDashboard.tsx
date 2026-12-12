@@ -85,6 +85,29 @@ function ModelPanel({ version }: { version: string }) {
   </section>;
 }
 
+type MosBlock = Record<string, Score2 | unknown>;
+type MosEval = { model_version: string; inputs: string; lead_assumption: string; split: { train: string; test: string; later: string; counts: Record<string, { rows: number; event_rows: number; event_hours: number }> };
+  test: Record<string, MosBlock>; later: Record<string, MosBlock> };
+const MOS_LABEL: Record<string, string> = { climatology: 'Climatology (month)', rule: 'Rule baseline type', icon_snowfall: 'ICON snowfall with precipitation', snow_pp_v1: 'ML · snow-pp-v1 (physics)', mos: 'ML · snow-mos-v1 (trained on forecasts)' };
+const DAY_LABEL: Record<string, string> = { '0': 'Newest run · about 0–3 h ahead', '1': 'Run 1 day earlier · about 24 h ahead', '2': 'Run 2 days earlier · about 48 h ahead' };
+
+function MosPanel({ version }: { version: string }) {
+  const { data, error } = useWinterExtra<MosEval>(true, '/api/winter-model-mos', version);
+  const head = <thead><tr><th>Model</th><th>n</th><th>Events</th><th>POD</th><th>FAR</th><th>CSI</th><th>Brier</th><th>BSS</th></tr></thead>;
+  if (!data) return <section className="winter-eval winter-model" aria-label="Forecast-trained snow model">
+    <div className="winter-timeline-heading"><h2>Forecast-trained model · snow-mos-v1</h2><span>Learns from what ICON really forecast 0–2 days ahead (archive from March 2024).</span></div>
+    <p className="winter-empty">{error === 'Not built yet' ? 'Not trained yet. Run python -m fra_forecast.snow_mos --data-dir data on a machine that can reach the Open-Meteo Previous Runs API.' : error ?? 'Loading…'}</p></section>;
+  const c = data.split.counts;
+  return <section className="winter-eval winter-model" aria-label="Forecast-trained snow model">
+    <div className="winter-timeline-heading"><h2>Forecast-trained model · {data.model_version}</h2><span>{data.inputs}. {data.lead_assumption}.</span></div>
+    <p className="winter-eval-coverage">Train: {data.split.train} ({c.train.event_hours} event hours) · <b>Test: {data.split.test}, never used for fitting ({c.test.event_hours} event hours)</b>{c.later?.rows ? ` · ${data.split.later}: ${c.later.event_hours} event hours` : ''}</p>
+    <div className="winter-eval-table"><table>{head}<tbody>{Object.entries(data.test).map(([day, rows]) => <Fragment key={day}>
+      <tr className="group"><td colSpan={8}>{DAY_LABEL[day] ?? `day ${day}`}</td></tr>
+      <ScoreRows rows={rows as Record<string, Score2>} labels={MOS_LABEL} order={['climatology', 'rule', 'icon_snowfall', 'snow_pp_v1', 'mos']}/></Fragment>)}</tbody></table></div>
+    <p className="winter-eval-note">Same label as above: winter precipitation reported at DWD 01420, a weather event, not a service order. The live app uses this model once it exists; the deployed coefficients are refitted on all winters.</p>
+  </section>;
+}
+
 function Observed({ data }: { data: WinterData }) {
   const o = data.observed, m = o?.metar, st = o?.station?.latest, last = o?.metar_last_24h ?? [];
   const winter = last.filter(x => x.winter_weather);
@@ -221,12 +244,15 @@ export default function WinterDashboard({ version, now }: { version: string; now
       {h && <div className="winter-hour"><strong>{dayTime(h.valid_time)} · {levelLabel(h.level)}</strong>
         <span>{typeLabel(h.precip_type)}</span><span>{one(h.temperature_c, '°C')}</span><span>wet-bulb {one(h.wet_bulb_c, '°C')}</span><span>{one(h.precipitation_mm, 'mm/h')}</span><span>snow {one(h.snowfall_cm, 'cm/h')}</span>{h.radar_nowcast_mm_h !== null && <span>radar {h.radar_nowcast_mm_h.toFixed(2)} mm/h</span>}
         {(h.t850_c !== undefined || h.surface_temp_c !== undefined) && <span>850 hPa {one(h.t850_c ?? null, '°C')} · 925 hPa {one(h.t925_c ?? null, '°C')} · ground {one(h.surface_temp_c ?? null, '°C')}{h.warm_layer ? ' · warm layer aloft' : ''}</span>}
-        {h.ml && <span className="is-ml">ML: winter precipitation {share(h.ml.p_winter_precip)} = precipitation {share(h.ml.p_precip)} × snow/ice if it falls {share(h.ml.p_winter_if_precip)}</span>}
+        {h.ml && (h.ml.model === 'snow-mos-v1'
+          ? <span className="is-ml">ML (trained on ICON forecasts): winter precipitation {share(h.ml.p_winter_precip)} · physics model {share(h.ml.pp_p_winter_precip ?? 0)} = precipitation {share(h.ml.p_precip)} × snow/ice if it falls {share(h.ml.p_winter_if_precip)}</span>
+          : <span className="is-ml">ML: winter precipitation {share(h.ml.p_winter_precip)} = precipitation {share(h.ml.p_precip)} × snow/ice if it falls {share(h.ml.p_winter_if_precip)}</span>)}
         {h.mosmix && <span className="is-mos">DWD MOSMIX: P(precip) {pctOf(h.mosmix.p_precip)} · P(snow) {pctOf(h.mosmix.p_solid)} · P(freezing) {pctOf(h.mosmix.p_freezing)} · {one(h.mosmix.t2m_c, '°C')} · 5 cm {one(h.mosmix.t5cm_c, '°C')}</span>}
         <em>{h.reason_codes.length ? h.reason_codes.map(reason).join(' · ') : 'no rule triggered'}</em></div>}
     </section>
 
     <ModelPanel version={version}/>
+    <MosPanel version={version}/>
     <EvaluationPanel version={version}/>
 
     <section className="winter-sources" aria-label="Data sources and weighting">
