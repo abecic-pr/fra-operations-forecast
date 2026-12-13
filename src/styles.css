@@ -947,3 +947,99 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .winter-eval-table tr.group td { font-weight: 600; color: #0b1f4d; background: #f3f5f9; font-size: 12px; }
 .winter-eval-table tr.is-ml td { font-weight: 600; background: #f7fbd9; }
 @media (max-width: 760px) { .winter-model-intro { grid-template-columns: 1fr; } }
+
+/* Airport overview (canvas design, 13 Dec 2026) */
+.ov { --ov-ink:#1f2a44; --ov-muted:#6b7590; --ov-map:560px; display:flex; flex-direction:column; gap:22px; color:var(--ov-ink); padding-bottom:28px; }
+.ov h2 { margin:0; font-size:18px; font-weight:500; letter-spacing:-.01em; }
+.ov-card { background:#fff; border-radius:18px; box-shadow:0 10px 30px rgba(40,60,130,.07); padding:24px 26px; min-width:0; display:flex; flex-direction:column; gap:16px; }
+.ov-card-head { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:baseline; gap:6px 16px; }
+.ov-muted { font-size:13px; color:var(--ov-muted); }
+.ov-link { display:inline-flex; align-items:center; gap:5px; border:0; background:none; padding:0; font-size:13px; font-weight:650; color:#1f5fa8; }
+.ov-top { display:grid; grid-template-columns:360px 1fr; gap:22px; }
+.ov-middle { display:grid; grid-template-columns:1fr 380px; gap:22px; }
+.ov-bottom { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+.ov-now-head { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.ov-status { display:inline-flex; align-items:center; gap:6px; padding:5px 11px 5px 8px; border-radius:999px; font-size:12px; font-weight:700; text-align:right; }
+.ov-status i { width:8px; height:8px; border-radius:50%; background:currentColor; flex:0 0 auto; }
+.ov-direction { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; }
+.ov-direction>div:first-child { display:flex; flex-direction:column; gap:4px; }
+.ov-direction>div:first-child strong { font-size:64px; line-height:.95; font-weight:300; letter-spacing:-.03em; }
+.ov-direction-since { display:flex; flex-direction:column; align-items:flex-end; gap:2px; text-align:right; font-size:12px; color:var(--ov-muted); }
+.ov-direction-since strong { font-size:15px; color:var(--ov-ink); font-weight:600; }
+.ov-direction-since small { font-size:11px; }
+.ov-tiles { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.ov-tiles>div { background:#f4f7fd; border-radius:12px; padding:10px 12px; display:flex; flex-direction:column; gap:2px; }
+.ov-tiles span, .ov-tiles small { font-size:12px; color:var(--ov-muted); }
+.ov-tiles strong { font-size:17px; font-weight:500; }
+.ov-rows { display:flex; flex-direction:column; border-top:1px solid #eef1f8; }
+.ov-rows>div { display:flex; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid #f2f4fa; font-size:14px; }
+.ov-rows i { width:10px; height:10px; border-radius:50%; flex:0 0 auto; }
+.ov-rows span { flex:1; color:#4a5470; }
+.ov-rows strong { font-weight:700; text-align:right; }
+.ov-source { margin:auto 0 0; font-size:12px; color:var(--ov-muted); line-height:1.4; }
+.ov-hour-tiles { display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:12px; }
+.ov-hour-tiles button { border:0; background:#fff; border-radius:14px; padding:16px 6px 14px; display:flex; flex-direction:column; align-items:center; gap:10px; color:var(--ov-ink); box-shadow:0 4px 14px rgba(40,60,130,.08); }
+.ov-hour-tiles button.is-active { box-shadow:inset 0 0 0 2px var(--ov-ink); }
+.ov-hour-tiles button>span:first-child { font-size:14px; white-space:nowrap; }
+.ov-hour-tiles strong { font-size:24px; font-weight:400; }
+.ov-hour-tiles strong small { font-size:12px; color:var(--ov-muted); }
+.ov-hour-tiles em { font-style:normal; font-size:11px; font-weight:700; padding:3px 7px; border-radius:999px; white-space:nowrap; }
+.ov-snow { display:flex; align-items:center; gap:4px; font-size:14px; color:#4a6fa5; }
+.ov-arrow-missing { color:var(--ov-muted); }
+.ov-bands { flex:1; display:flex; flex-direction:column; justify-content:center; gap:18px; }
+.ov-band { display:grid; grid-template-columns:150px 1fr; align-items:center; gap:14px; }
+.ov-band>span:first-child { font-size:15px; color:#33405c; }
+.ov-cells { display:flex; gap:2px; height:40px; }
+.ov-cells button { flex:1; min-width:0; border:0; padding:0; border-radius:3px; }
+.ov-cells button.is-selected { box-shadow:inset 0 0 0 2px var(--ov-ink); }
+.ov-legend { display:flex; flex-wrap:wrap; gap:8px 20px; font-size:12px; color:var(--ov-muted); }
+.ov-bands .ov-legend { padding-left:164px; }
+.ov-legend span { display:flex; align-items:center; gap:6px; }
+.ov-legend i, .ov-map-legend i { display:inline-block; width:12px; height:12px; border-radius:3px; }
+.ov-map-card { padding:18px; gap:12px; }
+.ov-map-card .ov-card-head, .ov-detail-head { padding:4px 6px 0; }
+.ov-map { position:relative; height:var(--ov-map); border-radius:14px; overflow:hidden; background:#2d3a2c; }
+.ov-map-canvas { position:absolute; inset:0; }
+.ov-map-canvas .leaflet-tile-pane { filter:brightness(.82); }
+.ov-map-chips { position:absolute; left:14px; top:14px; z-index:500; display:flex; flex-direction:column; align-items:flex-start; gap:8px; pointer-events:none; }
+.ov-chip { display:inline-flex; align-items:center; gap:8px; padding:7px 14px 7px 10px; border-radius:999px; background:rgba(255,255,255,.94); font-size:14px; }
+.ov-chip-strong { font-weight:700; padding-left:14px; }
+.ov-map-legend { position:absolute; right:14px; bottom:30px; z-index:500; display:flex; flex-direction:column; gap:6px; padding:12px 14px; border-radius:12px; background:rgba(255,255,255,.94); font-size:12px; color:#33405c; pointer-events:none; }
+.ov-map-legend span { display:flex; align-items:center; gap:7px; }
+.ov-map-legend i { width:20px; height:5px; }
+.ov-map-error { position:absolute; left:14px; bottom:14px; z-index:500; margin:0; padding:6px 10px; border-radius:8px; background:#fff; font-size:12px; }
+.ov-map-arrow { background:none; border:0; }
+.ov-map-label { background:none; border:0; width:auto!important; height:auto!important; }
+.ov-map-label span { display:inline-block; transform:translate(-50%,-140%); padding:3px 10px; border-radius:999px; background:#fff; color:var(--ov-ink); font-size:12px; font-weight:700; white-space:nowrap; box-shadow:0 2px 6px rgba(0,0,0,.25); }
+.ov-detail { padding:18px 0; gap:12px; }
+.ov-detail-head { padding:4px 28px 0; }
+.ov-detail-rows { height:var(--ov-map); display:flex; flex-direction:column; }
+.ov-detail-rows>div { flex:1; display:flex; align-items:center; gap:14px; padding:0 28px; font-size:15px; color:#8a95b2; }
+.ov-detail-rows>div.is-strong { background:#eef3fc; }
+.ov-detail-rows span { flex:1; color:var(--ov-ink); }
+.ov-detail-rows strong { color:var(--ov-ink); font-weight:500; }
+.ov-detail-rows .is-strong span, .ov-detail-rows .is-strong strong { font-weight:700; }
+.ov-chart { width:100%; height:auto; }
+.ov-chart text { font-size:11px; fill:var(--ov-muted); }
+.ov-grid { stroke:#eef1f8; }
+.ov-limit { stroke:#7a849c; stroke-dasharray:4 4; }
+.ov-line-18 { fill:none; stroke:#3b82e0; stroke-width:2; }
+.ov-line-landing { fill:none; stroke:#b04fd0; stroke-width:2; }
+.ov-selected { stroke:var(--ov-ink); stroke-opacity:.35; }
+.ov-windows { display:flex; flex-direction:column; gap:12px; }
+.ov-windows>div { display:grid; grid-template-columns:120px 1fr 48px; align-items:center; gap:14px; font-size:14px; }
+.ov-windows strong { text-align:right; font-weight:600; }
+.ov-bar { position:relative; height:12px; border-radius:6px; background:#eef3fb; }
+.ov-bar i { position:absolute; left:0; top:0; bottom:0; border-radius:6px; min-width:12px; }
+.ov-bar b { position:absolute; top:-5px; bottom:-5px; border-left:1.5px dashed #7a849c; }
+.ov-footnote { margin:0; font-size:12px; color:var(--ov-muted); line-height:1.5; }
+@media (max-width:1100px) {
+  .ov-top, .ov-middle, .ov-bottom { grid-template-columns:1fr; }
+  .ov-hour-tiles { grid-template-columns:repeat(4,minmax(0,1fr)); }
+  .ov { --ov-map:440px; }
+  .ov-detail-rows { height:auto; } .ov-detail-rows>div { padding:12px 24px; }
+}
+@media (max-width:640px) {
+  .ov-band { grid-template-columns:1fr; gap:6px; } .ov-bands .ov-legend { padding-left:0; }
+  .ov-map-legend { display:none; }
+}
