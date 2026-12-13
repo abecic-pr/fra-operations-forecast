@@ -262,6 +262,35 @@ Why: snow-mos-v3 learned only from the newest run (≈0–3 h) and the runs 1 an
    - **Request budget:** this needs many runs. It reads the model and first day from the probe file, and fetched runs are cached. A run stopped by the rate limit resumes with the same command. `--stations 10` reduces the calls.
    - Publication delays are assumed, not logged; the evaluation records them.
 
+### First results (Philipp's Mac, 13 Dec 2026)
+
+**Archive probe.** At FRA, each archive reaches back to:
+
+| Archive | Model | First day |
+|---|---|---|
+| Single Runs | ICON-D2, ICON-EU, ECMWF, GFS | **2026-04-02** |
+| Historical Forecast | ICON | 2022-11-13 (spot-check gap 2024-01-15 for ICON-D2) |
+| Historical Forecast | GFS | 2021-03-23 |
+| Historical Forecast | ECMWF | 2024-02-03 |
+| Previous Runs (what v3 uses) | ICON | 2024-01-19 |
+| Previous Runs | GFS | 2021-03-24 (spot-check gap 2024-01-15) |
+| Previous Runs | ECMWF | 2024-02-04 |
+
+The Single Runs archive serves all run hours (ICON 00–21 UTC every 3 h, GFS and ECMWF every 6 h). It serves every variable v3 needs, and several stations fit in one request.
+
+**Lead training** (`--stations 10`, 400 ICON-D2 runs, 11,787 rows, 237 with winter precipitation). Only one winter could be tested: 2026/27 up to 10 Dec, with 7 FRA events per lead.
+
+| Lead after issue | v3 BSS | CSI | POD | FAR | ICON yes/no CSI | Rule CSI |
+|---|---|---|---|---|---|---|
+| ≈4 h | 0.43 | 0.50 | 0.71 | 0.38 | 0.29 | 0.44 |
+| ≈10 h | 0.38 | 0.60 | 0.86 | 0.33 | 0.29 | 0.40 |
+| ≈16 h | 0.58 | 0.63 | 0.71 | 0.17 | 0.29 | 0.30 |
+
+- `v3_lead` gives the same numbers as v3. The single-run rows of the other winters are only April 2026 (Single Runs start 2026-04-02), far too few to change the fit.
+- The winter 2025/26 fold showed a BSS of 1.0 at 0 events. That value says nothing: the skill is now reported as null when a test set has no events.
+- **Reading:** v3 shows no collapse at the 8-h ordering lead, but 7 events cannot measure skill. The live model stays unchanged.
+- **Next:** the Single Runs archive adds runs every winter, so this check grows by itself. The Historical Forecast API (ICON from Nov 2022) could add 2022/23 and 2023/24 at short lead. It is not reachable from the cloud container.
+
 ## Not implemented / open
 
 - **Probabilities stay `null`.** An ensemble (for example ICON-D2-EPS from `ensemble-api.open-meteo.com`, which this environment's network does not allow) would give member fractions. A calibrated probability also needs labels.

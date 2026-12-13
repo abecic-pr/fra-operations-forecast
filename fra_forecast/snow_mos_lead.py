@@ -187,6 +187,14 @@ def collect_lead(client, pp, stations, icon_model, first, last, gfs_model=None, 
 
 
 # --- Evaluation --------------------------------------------------------------------------------
+def skill(result, ref):
+    """Brier skill against the climatology; None without events, where a skill score says nothing."""
+    result = snow_ml.with_skill(result, ref["brier"])
+    if not ref.get("events"):
+        result["bss"] = None
+    return result
+
+
 def score(items, preds, clim):
     """Per lead: Brier skill against the monthly climatology, threshold table, best CSI, reliability."""
     out = {}
@@ -198,14 +206,14 @@ def score(items, preds, clim):
         for name, values in preds.items():
             pairs = [(values[i], items[i]["y"]) for i in idx]
             table = snow_mos.thresholds(pairs)
-            block[name] = {**snow_ml.with_skill(snow_ml.scores(pairs), ref["brier"]),
+            block[name] = {**skill(snow_ml.scores(pairs), ref),
                            "best_threshold": max(table, key=lambda r: r["csi"] or 0), "thresholds": table,
                            "reliability": snow_ml.reliability(pairs)}
         for name in ("icon_snowfall", "rule"):
             ys = [items[i]["y"] for i in idx]
             cal = snow_mos.calibrated([(items[i]["base"][name], items[i]["y"], items[i]["winter"]) for i in idx])
             yes_no = snow_ml.scores([(items[i]["base"][name], items[i]["y"]) for i in idx])
-            block[name] = {"yes_no": yes_no, "calibrated": snow_ml.with_skill(snow_ml.scores(list(zip(cal, ys))), ref["brier"])}
+            block[name] = {"yes_no": yes_no, "calibrated": skill(snow_ml.scores(list(zip(cal, ys))), ref)}
         out[str(lead)] = block
     return out
 
@@ -243,7 +251,7 @@ def evaluate(prev_rows, lead_rows_, clim):
         if not idx:
             continue
         ref = snow_ml.scores([(clim.get(int(check["items"][i]["start"][4:6]), 0.0), check["items"][i]["y"]) for i in idx])
-        own_leads[str(day)] = {m: snow_ml.with_skill(snow_ml.scores([(check[m][i], check["items"][i]["y"]) for i in idx]), ref["brier"])["bss"]
+        own_leads[str(day)] = {m: skill(snow_ml.scores([(check[m][i], check["items"][i]["y"]) for i in idx]), ref)["bss"]
                                for m in ("v3", "v3_lead")}
     return items, preds, folds, own_leads
 
@@ -309,12 +317,12 @@ def summary(evaluation):
              f"{evaluation['training_rows']['single_runs']} rows ({evaluation['training_rows']['single_run_events']} events)",
              "lead (h after issue) | blocks events | v3: BSS CSI POD FAR      | v3_lead: BSS CSI POD FAR | ICON yes/no CSI | rule CSI"]
     for lead, b in evaluation["fra_pooled"].items():
-        cell = lambda m: f"{b[m]['bss']:6.3f} {b[m]['best_threshold']['csi'] or 0:.3f} {b[m]['best_threshold']['pod'] or 0:.2f} {b[m]['best_threshold']['far'] or 0:.2f} @{b[m]['best_threshold']['threshold']:.2f}"
+        cell = lambda m: f"{'   n/a' if b[m]['bss'] is None else format(b[m]['bss'], '6.3f')} {b[m]['best_threshold']['csi'] or 0:.3f} {b[m]['best_threshold']['pod'] or 0:.2f} {b[m]['best_threshold']['far'] or 0:.2f} @{b[m]['best_threshold']['threshold']:.2f}"
         lines.append(f"{b['lead_hours_after_issue']:>5} h ({lead:>2} h after run) | {b['n']:5} {b['events']:4} | {cell('v3')} | {cell('v3_lead')} | "
                      f"{b['icon_snowfall']['yes_no'].get('csi') or 0:.3f} | {b['rule']['yes_no'].get('csi') or 0:.3f}")
     for winter, f in evaluation["folds"].items():
         lines.append(f"winter {f['winter']}: {f['test_blocks']} blocks, {f['events']} events · BSS v3 / v3_lead per lead: " +
-                     ", ".join(f"{l}: {sc['v3']['bss']} / {sc['v3_lead']['bss']}" for l, sc in f["scores"].items()))
+                     ", ".join(f"{l}: {sc['v3']['bss']} / {sc['v3_lead']['bss']}" for l, sc in f["scores"].items()) + ("" if f["events"] else " (no events: skill undefined)"))
     lines.append("v3's own leads (0-3 h, 24 h, 48 h), BSS v3 → v3_lead: " +
                  ", ".join(f"day {d}: {v['v3']} → {v['v3_lead']}" for d, v in evaluation["own_leads_bss"].items()))
     if evaluation.get("notes"):

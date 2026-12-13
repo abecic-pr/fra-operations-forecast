@@ -78,3 +78,10 @@ class Probe(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_skill_is_undefined_without_events():
+    from fra_forecast import snow_mos_lead as lead
+    ref = {"brier": 0.01, "events": 0}
+    assert lead.skill({"n": 10, "brier": 0.0}, ref)["bss"] is None
+    assert lead.skill({"n": 10, "brier": 0.005}, {"brier": 0.01, "events": 2})["bss"] == 0.5
