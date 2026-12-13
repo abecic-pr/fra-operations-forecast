@@ -39,15 +39,17 @@ function visibility(raw: string | null | undefined) {
   const km = parts * 1.609;
   return plus ? `≥ ${Math.round(km)} km` : km < 5 ? `${km.toFixed(1)} km` : `${Math.round(km)} km`;
 }
-function weatherText(data: WinterData | null) {
-  const m = data?.observed?.metar as (Record<string, unknown> & { wx: string | null }) | null | undefined;
-  if (!m) return null;
-  if (m.freezing) return 'Freezing precip.';
-  if (m.snow) return 'Snow';
-  if (m.ice_pellets || m.graupel) return 'Ice pellets';
-  if (m.rain) return 'Rain';
-  if (m.drizzle) return 'Drizzle';
-  return m.wx ? String(m.wx) : 'Dry';
+const WX: Record<string, string> = { SN: 'snow', RA: 'rain', DZ: 'drizzle', PL: 'ice pellets', GS: 'small hail', GR: 'hail', SG: 'snow grains', BR: 'mist', FG: 'fog', HZ: 'haze', TS: 'thunderstorm' };
+/** Present weather from the METAR body (trend groups after TEMPO/BECMG are ignored). */
+function weatherText(raw: string | undefined) {
+  if (!raw) return null;
+  const body = raw.split(/\s(?:TEMPO|BECMG|NOSIG|RMK)\b/)[0].split(/\s+/);
+  const groups = body.filter(t => /^(\+|-|VC)?(MI|BC|PR|DR|BL|SH|TS|FZ)?(DZ|RA|SN|SG|PL|GR|GS|BR|FG|HZ)+$/.test(t) || t === 'TS');
+  if (!groups.length) return 'No precipitation';
+  const g = groups[0], intensity = g.startsWith('-') ? 'Light ' : g.startsWith('+') ? 'Heavy ' : '';
+  const kinds = (g.match(/DZ|RA|SN|SG|PL|GR|GS|BR|FG|HZ|TS/g) ?? []).map(k => WX[k]);
+  const text = `${g.includes('FZ') ? 'freezing ' : ''}${g.includes('SH') ? 'showers of ' : ''}${kinds.join(' and ')}`;
+  return (intensity + text).replace(/^./, c => c.toUpperCase());
 }
 function winterKind(data: WinterData | null, slot: Slot, now: number): { kind: WinterKind; p: number | null } {
   if (!data) return { kind: 'unknown', p: null };
@@ -132,6 +134,7 @@ function TailwindChart({ slots, selected }: { slots: Slot[]; selected: number })
     <line x1={l} x2={W - r} y1={y(LANDING_LIMIT_KT)} y2={y(LANDING_LIMIT_KT)} className="ov-limit" /><text x={W - r} y={y(LANDING_LIMIT_KT) - 5} textAnchor="end">Landing 10 kt</text>
     {days.map(({ s, i }) => <g key={s.time}><line x1={x(i)} x2={x(i)} y1={t} y2={H - b} className="ov-grid" /><text x={x(i)} y={H - 8} textAnchor="middle">{local(s.time, { weekday: 'short' })} 00:00</text></g>)}
     <text x={l} y={H - 8}>Now</text>
+    {rows.every(x => !x.tail18 && !x.landing) && <text x={(l + W - r) / 2} y={y((max + DEPARTURE_LIMIT_KT) / 2) + 4} textAnchor="middle" className="ov-chart-note">No tailwind on runway 18 or on {slots.find(s => s.od)?.od ?? '07/25'} in the next 48 h</text>}
     <path d={path('landing')} className="ov-line-landing" /><path d={path('tail18')} className="ov-line-18" />
     <line x1={x(selected)} x2={x(selected)} y1={t} y2={H - b} className="ov-selected" />
   </svg>;
@@ -159,10 +162,10 @@ export default function AirportOverview({ dataset, now, connectionError, onOpenM
     : { text: 'Normal operations', bg: '#e4f6ea', fg: '#1d7a43' };
   const snowNow = winters[0].p;
   const tiles = [
-    { name: 'Wind', value: speed === null ? '—' : `${Math.round(speed)} kt`, sub: speed === null ? 'No report' : `from ${compass(from)}${nowFrame?.gustKt != null ? ` · gusts ${Math.round(nowFrame.gustKt)}` : ' · no gusts'}` },
+    { name: 'Wind', value: speed === null ? '—' : `${Math.round(speed)} kt`, sub: speed === null ? 'No report' : `from ${compass(from)}${nowFrame?.gustKt != null ? ` · gusts ${Math.round(nowFrame.gustKt)}` : ' · no gusts'} · ${dataset.currentObservationSource?.startsWith('DWD') ? `DWD 01420 ${clock(nowFrame!.validTime)}` : 'METAR'}` },
     { name: 'Temperature', value: wx?.temperatureC == null ? '—' : `${wx.temperatureC} °C`, sub: wx?.dewPointC == null ? 'Dew point —' : `Dew point ${wx.dewPointC} °C` },
     { name: 'Visibility', value: visibility(wx?.visibilityRaw), sub: wx?.qnhHpa == null ? 'QNH —' : `QNH ${wx.qnhHpa} hPa${wx.ceilingFt ? ` · ceiling ${wx.ceilingFt} ft` : ''}` },
-    { name: 'Weather', value: weatherText(winter) ?? '—', sub: `Snow next 6 h: ${pct(snowNow)}` },
+    { name: 'Weather', value: weatherText(dataset.rawMetar) ?? '—', sub: `Snow next 6 h: ${pct(snowNow)}` },
   ];
   const rows = [
     { name: 'Parallel runways 07C/25C · 07R/25L', value: nowSlot.od ? `Direction ${nowSlot.od}` : '—', dot: '#4ab3ff', color: '#1f2a44' },
@@ -199,11 +202,11 @@ export default function AirportOverview({ dataset, now, connectionError, onOpenM
         <div className="ov-now-head"><h2>Airport now</h2><span className="ov-status" style={{ background: chip.bg, color: chip.fg }}><i />{chip.text}</span></div>
         <div className="ov-direction">
           <div><span className="ov-muted">Operating direction</span><strong>{nowSlot.od ?? '—'}</strong><span className="ov-muted">{nowSlot.od === '07' ? 'Landings and take-offs to the east' : nowSlot.od === '25' ? 'Landings and take-offs to the west' : 'No reported direction'}</span></div>
-          <div className="ov-direction-since"><span>{dataset.operations?.direction ? 'Reported' : 'Forecast rule'}</span><strong>{dataset.operations?.since ? `since ${local(dataset.operations.since, { weekday: 'short', day: '2-digit', month: '2-digit' })}` : '—'}</strong><small>{dataset.operations?.source ?? 'Challenge weather rules'}</small></div>
+          <div className="ov-direction-since"><span>{dataset.operations?.direction ? 'Reported' : 'Forecast rule'}</span><strong>{dataset.operations?.since ? `since ${local(dataset.operations.since, { weekday: 'short', day: 'numeric', month: 'short' })}` : '—'}</strong><small>{dataset.operations?.source ?? 'Challenge weather rules'}</small></div>
         </div>
         <div className="ov-tiles">{tiles.map(t => <div key={t.name}><span>{t.name}</span><strong>{t.value}</strong><small>{t.sub}</small></div>)}</div>
         <div className="ov-rows">{rows.map(r => <div key={r.name}><i style={{ background: r.dot }} /><span>{r.name}</span><strong style={{ color: r.color }}>{r.value}</strong></div>)}</div>
-        <p className="ov-source">METAR EDDF {wx ? clock(wx.observedAt) : '—'} · forecast {dataset.forecastModel?.replace('_', '-').toUpperCase() ?? '—'} {dataset.forecastReferenceTime ? clock(dataset.forecastReferenceTime) : ''} · updated {clock(dataset.generatedAt)} {tz}</p>
+        <p className="ov-source">METAR EDDF {wx ? clock(wx.observedAt) : '—'}{dataset.currentObservationSource?.startsWith('DWD') ? ` · wind DWD 01420 ${clock(nowFrame!.validTime)}` : ''} · forecast {dataset.forecastModel?.replace('_', '-').toUpperCase() ?? '—'} {dataset.forecastReferenceTime ? clock(dataset.forecastReferenceTime) : ''} · updated {clock(dataset.generatedAt)} {tz}</p>
       </section>
       <section className="ov-card ov-next" aria-label="Next 48 hours">
         <div className="ov-card-head"><h2>Next 48 hours</h2><span className="ov-muted">Select a time · map and values follow</span></div>

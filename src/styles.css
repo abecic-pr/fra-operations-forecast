@@ -1043,3 +1043,4 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
   .ov-band { grid-template-columns:1fr; gap:6px; } .ov-bands .ov-legend { padding-left:0; }
   .ov-map-legend { display:none; }
 }
+.ov-chart .ov-chart-note { font-size:13px; fill:#4a5470; }
