@@ -41,6 +41,8 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, 
         "/api/winter": (data_dir / "winter.json", "application/json"),
         "/api/winter-field": (data_dir / "winter-field.json", "application/json"),
         "/api/winter-evaluation": (data_dir / "winter-evaluation.json", "application/json"),
+        # Snow forecast log checked against METAR/DWD: today's UTC blocks and running scores (snow_log).
+        "/api/winter-snow-verification": (data_dir / "winter-snow-verification.json", "application/json"),
         # Snow model: coefficients and evaluation are committed with the code, not in the data directory.
         "/api/winter-model": (Path(__file__).resolve().parent / "models" / "snow-pp-v1-evaluation.json", "application/json"),
         # The live 6-hour model's evaluation: snow-mos-v3 once trained, else snow-mos-v2.

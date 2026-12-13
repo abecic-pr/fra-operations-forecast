@@ -397,6 +397,46 @@ Extra test winters (newest run, best-CSI threshold):
 
 **Canvas.** The Design canvas page "Winterdienst · 48-h-Prognose" has a draft chart "Wann genau? Schnee je 6-Stunden-Fenster". It shows a per-day probability band over per-window bars, with the warning threshold and the ordering limit. It uses sample data and is not in the app yet.
 
+## Snow log, check against observations and today's correction (13 Dec 2026, code ready, correction model not trained yet)
+
+Requested by Philipp on 13 Dec 2026: forecast snow for today, then compare with what happened and correct when observations come in. Online re-learning of the model over days was replayed on the winters 2024–2026 first, with the wind model's safeguards (shrinkage to the raw forecast, each window once, decay, guard). Probabilities improved slightly (Brier 0.0276 → 0.0262–0.0270 at the newest run). False alarms did not fall in any setting and mostly rose. It was therefore not built. What helps is the observation of the hour before a window (rounds 2 and 3), so that is the correction.
+
+**Protocol** (`fra_forecast/snow_log.py`).
+- Every refresh appends `data/winter/snow-log.jsonl`. Each line holds `issued_at`, the 6-h model, its thresholds and the correction status, plus `windows[]` with `first_hour`, `lead_h`, `p` (snow-mos-v3) and `p_corrected` (first window only).
+- Only the first refresh of each issue hour is kept, as in `winter_eval`. The log is append-only.
+
+**Check against observations.**
+- A window is labelled once it is over.
+- Provisional label: EDDF METAR, within minutes. It counts snow, sleet, graupel, ice pellets, freezing drizzle or rain, but not freezing fog.
+- Final label: DWD 01420 hourly present weather. This is the training label; DWD publishes it about a day later (on 13 Dec 2026 at 12 UTC, the last hour was 12 Dec 00 UTC). It is fetched at most every 3 h and replaces the provisional label.
+- Labels use the training rule: any winter hour makes 1, and at least 4 dry labelled hours make 0. Missing reports leave the window unlabelled.
+- Output: `data/winter-snow-verification.json`, `/api/winter-snow-verification`, schema `winter-snow-verification-0.1`. The same `today_utc`, `scores` and `log` are in `winter.json` as `snow_verification`.
+  - `today_utc[]`: the four UTC blocks of the day, each with `state` (`ahead`, `running`, `over`, `over_unlabelled`), `observed`, `label_source` and `forecasts.order` / `forecasts.latest`.
+    - `order` is the latest forecast issued at least 8 h before the block.
+    - `latest` is the last forecast before the block's first hour ended. It is the one that can use the observation, so it may be issued up to 1 h into the block, as the newest run in training.
+    - Each forecast has `p`, `p_v3`, `threshold`, `alarm`, `corrected` and `outcome` (`hit`, `miss`, `false_alarm`, `correct_no`).
+  - `scores`: Brier, hits, misses, false alarms, POD and FAR over finished UTC blocks. They are given for the order lead, the latest forecast, and the latest without correction (the live comparison of v3 and the correction). A warning appears below 10 snow windows.
+
+**Today's correction** (`fra_forecast/snow_obs.py`, model `snow-mos-v3-obs`).
+- Inputs: snow-mos-v3's inputs plus winter precipitation in the hour before the window, with an availability flag.
+- Training: same rows and folds as v3; the observation is DWD 01420 present weather of the hour ending at the block start, newest run only.
+- Live, the input is the EDDF METAR of that hour, because the DWD label is a day late. This is a documented train/serve difference: the airport is 4 km from 01420, and METAR and SYNOP observers differ.
+- Only the first window of each refresh is corrected, the one starting now. Later windows keep v3. With hourly refreshes, today's forecast is corrected hour by hour.
+- `winter.json`:
+  - `hours[0].ml.p_winter_6h_corrected`;
+  - `ml.window_model.correction` with `status` (`applied`, `no_model_artifact`, `no_observation`, `no_inputs`), `observation` (hour, value, METAR times) and `best_threshold`.
+  - `p_winter_6h` is unchanged.
+- **Not trained yet.** The training needs the Previous Runs archive, which this environment cannot reach. Run `python -m fra_forecast.snow_obs --data-dir data` on a machine with the v3 cache. It writes `snow-mos-v3-obs.json` and `-evaluation.json` and prints the newest-run scores next to v3 on the same blocks. Until then the status is `no_model_artifact` and nothing is corrected.
+
+**Limits.**
+- On Vercel the log is per-instance storage and starts empty after a cold start. A persistent server or a local run keeps it; durable storage (a database) is open.
+- Labels are observed weather, not Fraport service orders.
+
+**Checked here.**
+- 8 tests in `tests/test_snow_log.py`: observation hour, freezing fog, protocol dedupe, DWD-over-METAR label, DWD zip parsing, today's view with order and latest forecasts, live correction only for the first window.
+- A live refresh into a scratch folder: METAR labels for today's finished blocks, DWD cached, status `no_model_artifact`.
+- A synthetic dry run of the training: 26 inputs, the 24 of v3 plus 2.
+
 ## Not implemented / open
 
 - **Probabilities stay `null`.** An ensemble (for example ICON-D2-EPS from `ensemble-api.open-meteo.com`, which this environment's network does not allow) would give member fractions. A calibrated probability also needs labels.

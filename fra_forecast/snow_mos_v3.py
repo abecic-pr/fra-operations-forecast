@@ -42,7 +42,8 @@ def vector(x):
     return x["base"] + [icon[n] for n in ICON_KEEP] + x["models"]
 
 
-def cross_validate(rows, clim):
+def cross_validate(rows, clim, vec=None):
+    vec = vec or vector
     items, preds, folds = [], [], {}
     for winter in snow_mos.FOLDS:
         test = [r for r in rows if r["station"] == snow_mos.FRA and r["winter"] == winter
@@ -50,8 +51,8 @@ def cross_validate(rows, clim):
         train = [r for r in rows if r["winter"] != winter]
         if not test or sum(r["y"] for r in train) < 30:
             continue
-        model = snow_ml._fit_logistic([vector(r["x"]) for r in train], [r["y"] for r in train], snow_mos.C)
-        p = [snow_ml._logit(model, vector(r["x"])) for r in test]
+        model = snow_ml._fit_logistic([vec(r["x"]) for r in train], [r["y"] for r in train], snow_mos.C)
+        p = [snow_ml._logit(model, vec(r["x"])) for r in test]
         folds[str(winter)] = {"winter": f"{winter}/{str(winter + 1)[2:]}", "train_rows": len(train),
                               "train_events": sum(r["y"] for r in train), "scores": snow_mos.score_table(test, p, clim)}
         items += test

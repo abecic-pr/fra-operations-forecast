@@ -427,6 +427,20 @@ def build(now, snow_rows, radar, mos=None, observed=None, others=None):
         # Hourly value from snow-pp-v1; the forecast-trained 6-hour model adds the chance for the next 6 hours.
         h["ml"] = None if pp is None else {**pp, "model": snow_ml.MODEL_VERSION, "p_winter_6h": w,
                                            "model_6h": mos_artifact["model_version"] if w is not None else None}
+    # Today's correction: the first window again, with the METAR of the hour before it (snow-mos-v3-obs).
+    from . import snow_obs
+    correction = None
+    if mos_artifact and mos_artifact["model_version"] == snow_mos_v3.MODEL_VERSION and hours:
+        obs_artifact = snow_obs.load_artifact()
+        metars = (observed or {}).get("metar_last_24h") or []
+        obs = snow_obs.observation(metars, hours[0]["valid_time"])
+        corrected = snow_obs.correct_first(hours, now, obs_artifact, artifact, others, obs)
+        if corrected is not None and hours[0].get("ml"):
+            hours[0]["ml"]["p_winter_6h_corrected"] = corrected
+        correction = {"model_version": snow_obs.MODEL_VERSION, "applies_to": "first window (hours[0]) only",
+                      "status": "applied" if corrected is not None else
+                      "no_model_artifact" if obs_artifact is None else "no_observation" if obs is None else "no_inputs",
+                      "observation": obs, "best_threshold": (obs_artifact or {}).get("best_threshold")}
     window_inputs = None
     if mos_artifact and mos_artifact["model_version"] == snow_mos_v3.MODEL_VERSION:
         window_inputs = {tag: bool((others or {}).get(tag)) for tag in snow_mos_v3.LIVE_MODELS}
@@ -435,7 +449,7 @@ def build(now, snow_rows, radar, mos=None, observed=None, others=None):
                 "target_kind": artifact["target_kind"], "formula": artifact["formula"], "created_at": artifact["created_at"],
                 "window_model": ({"model_version": mos_artifact["model_version"], "target": mos_artifact["target"],
                                   "best_threshold": mos_artifact.get("best_threshold"), "created_at": mos_artifact["created_at"],
-                                  "other_models_available": window_inputs}
+                                  "other_models_available": window_inputs, "correction": correction}
                                  if mos_artifact else None)}
                if artifact else {"status": "unavailable"})
     first_type = next((h["precip_type"] for h in hours if h["precip_type"]), None) or (precip_type(hours[0]) if hours else None)
@@ -489,6 +503,14 @@ def refresh_winter(root, client, now=None, progress=print):
                 "station": station}
     result = build(now, snow, radar, mos, observed, others)
     result["source_errors"] = errors
+    # Protocol and check against observations (snow_log): log this refresh, then verify finished windows.
+    from . import snow_log
+    try:
+        snow_log.remember(root, result)
+        report = snow_log.build(root, now, archive, client)
+        result["snow_verification"] = {k: report[k] for k in ("today_utc", "scores", "log", "order_lead_hours")}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        errors.append({"source": "snow verification", "error": str(exc)[:300]})
     write_json(root / "winter.json", result, compact=True)  # radar outlines make the indented file large
     # The regional field costs 36 forecast locations: refresh it at most hourly.
     field_path = root / "winter-field.json"
