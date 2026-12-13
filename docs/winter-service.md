@@ -291,6 +291,47 @@ The Single Runs archive serves all run hours (ICON 00–21 UTC every 3 h, GFS an
 - **Reading:** v3 shows no collapse at the 8-h ordering lead, but 7 events cannot measure skill. The live model stays unchanged.
 - **Next:** the Single Runs archive adds runs every winter, so this check grows by itself. The Historical Forecast API (ICON from Nov 2022) could add 2022/23 and 2023/24 at short lead. It is not reachable from the cloud container.
 
+## Round 3: fewer false alarms (13 Dec 2026, code ready, run pending)
+
+Goal agreed with Philipp on 13 Dec 2026: lower the false-alarm rate.
+
+**Finding that motivates it.** Most of v3's false alarms are timing errors. In `snow-mos-v3-blocks.json`, at the best-CSI threshold:
+- At 1 day ahead, 13 of 18 false alarms had snow in the neighbouring 6-h block, and 16 within ±12 h.
+- Per calendar day (UTC), the false-alarm rate is 12 % instead of 27 % per block (1 day ahead), and 6 % instead of 14 % at the newest run.
+
+**Script.** `python -m fra_forecast.snow_mos_r3 --data-dir data [--stations N] [--no-history]` scores these variants against v3 on the same FRA test blocks (leave one winter out):
+
+| Variant | What it adds |
+|---|---|
+| `v3` | nothing: reproduces snow-mos-v3 |
+| `v3_timing` | timing inputs (see below) |
+| `v3_hist` | training rows from two more winters (see below) |
+| `v3_timing_hist` | both |
+| `v3_all` | both plus persistence (winter precipitation observed in the hour before the block) |
+
+**Timing inputs (9 features).**
+- How the block's ICON precipitation is spread over its 6 hours: first-half share, share in the edge hours, position of the peak hour.
+- The ICON forecast for the block before it, at the same lead: pp logit, precipitation sum, wet fraction, minimum wet-bulb temperature, with an availability flag.
+- The block before uses runs no newer than the block's own. The block after is deliberately left out: at the newest lead its hours come from runs issued after the block's forecast, which would leak. A test checks this.
+
+**More training rows.**
+- Winters 2022/23 and 2023/24 come from the Historical Forecast API: ICON from 2022-11-13 and GFS, newest run only, cold months until Jan 2024.
+- From Feb 2024 the Previous Runs archive is used, as before.
+- DWD labels at all stations are loaded from Oct 2022.
+- FRA's Feb 2024 overlap checks that both archives agree: mean temperature difference and wet-hour agreement.
+- The history winters also serve as two extra FRA test winters at the newest lead, reported apart.
+
+**Metrics.** Besides BSS and best-CSI, each variant reports, at v3's detection rate per lead:
+- false alarms;
+- how many of them had snow within ±6 h;
+- false-alarm days.
+
+**Output.** `fra_forecast/models/snow-mos-experiments-3.json` and `-blocks.json`. The live model does not change.
+
+**Live use.** If the timing inputs are adopted, the live refresh must also request the 6 hours before the first window (Open-Meteo `past_hours`). Without them, the first window's "block before" flag is 0.
+
+**Canvas.** The Design canvas page "Winterdienst · 48-h-Prognose" has a draft chart "Wann genau? Schnee je 6-Stunden-Fenster". It shows a per-day probability band over per-window bars, with the warning threshold and the ordering limit. It uses sample data and is not in the app yet.
+
 ## Not implemented / open
 
 - **Probabilities stay `null`.** An ensemble (for example ICON-D2-EPS from `ensemble-api.open-meteo.com`, which this environment's network does not allow) would give member fractions. A calibrated probability also needs labels.
