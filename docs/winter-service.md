@@ -291,7 +291,7 @@ The Single Runs archive serves all run hours (ICON 00–21 UTC every 3 h, GFS an
 - **Reading:** v3 shows no collapse at the 8-h ordering lead, but 7 events cannot measure skill. The live model stays unchanged.
 - **Next:** the Single Runs archive adds runs every winter, so this check grows by itself. The Historical Forecast API (ICON from Nov 2022) could add 2022/23 and 2023/24 at short lead. It is not reachable from the cloud container.
 
-## Round 3: fewer false alarms (13 Dec 2026, code ready, run pending)
+## Round 3: fewer false alarms (13 Dec 2026, run on Philipp's Mac)
 
 Goal agreed with Philipp on 13 Dec 2026: lower the false-alarm rate.
 
@@ -329,6 +329,52 @@ Goal agreed with Philipp on 13 Dec 2026: lower the false-alarm rate.
 **Output.** `fra_forecast/models/snow-mos-experiments-3.json` and `-blocks.json`. The live model does not change.
 
 **Live use.** If the timing inputs are adopted, the live refresh must also request the 6 hours before the first window (Open-Meteo `past_hours`). Without them, the first window's "block before" flag is 0.
+
+**Results (Philipp's Mac, 13 Dec 2026, 25 stations).**
+- 202,811 training blocks, 10,871 of them with winter precipitation; 28,760 come from the history winters.
+- The history check at FRA, Feb 2024 (672 hours), gave a mean temperature difference of 0.0 °C and wet-hour agreement of 1.0. Both archives therefore serve the same newest-run values. The history adds day-0 rows only.
+
+Best-CSI threshold per lead (test winters 2024–2026 at FRA):
+
+| Variant | day 0 BSS / CSI / POD / FAR | day 1 BSS / CSI / POD / FAR | day 2 BSS / CSI / POD / FAR |
+|---|---|---|---|
+| v3 | .415 / .509 / .56 / .14 | .399 / .419 / .49 / .27 | .341 / .371 / .43 / .28 |
+| v3_timing | .433 / .496 / .57 / .20 | .411 / .410 / .51 / .32 | .348 / .393 / .47 / .28 |
+| v3_hist | .431 / .508 / .63 / .27 | .400 / .412 / .49 / .29 | .340 / .364 / .43 / .31 |
+| v3_timing_hist | .443 / .520 / .65 / .27 | .409 / .410 / .51 / .32 | .347 / .390 / .47 / .29 |
+| v3_all | .510 / .558 / .64 / .18 | .405 / .405 / .47 / .27 | .348 / .381 / .46 / .30 |
+
+The best-CSI threshold picks a different detection rate per variant, so its FAR cannot be compared directly. The like-for-like comparison holds detection at v3's level.
+
+False alarms at v3's detection rate (false blocks / alarm blocks; false days / alarm days):
+
+| Variant | day 0 (POD ≥ .56) | day 1 (POD ≥ .49) | day 2 (POD ≥ .43) |
+|---|---|---|---|
+| v3 | 13/70; 3/40 | 31/82; 10/43 | 17/60; 4/31 |
+| v3_timing | 14/70; 3/40 | **22/72; 6/36** | 15/59; **2/28** |
+| v3_hist | 13/69; 4/41 | 23/73; 7/39 | 19/62; 6/33 |
+| v3_timing_hist | 13/70; 2/40 | 23/73; 6/36 | **14/57; 2/28** |
+| v3_all | **8/64; 2/38** | 27/77; 7/38 | 16/60; 3/29 |
+
+Extra test winters (newest run, best-CSI threshold):
+
+| Variant | 2022/23 (40 events) BSS / CSI / FAR | 2023/24 (30 events) BSS / CSI / FAR |
+|---|---|---|
+| v3_hist | .454 / .449 / .29 | .611 / .521 / .42 |
+| v3_timing_hist | .465 / .478 / .21 | .596 / .543 / .39 |
+| v3_all | .573 / .638 / .19 | .626 / .562 / .40 |
+
+**Reading.**
+- **Timing inputs lower false alarms at 1–2 days at equal detection.**
+  - Day 1: 31 → 22 false blocks (38 % → 31 %) and 10 → 6 false days.
+  - Day 2: 17 → 14–15 false blocks and 4 → 2 false days.
+  - BSS rises slightly at every lead.
+  - In both extra winters, timing also lowers FAR against v3_hist.
+- **Observed persistence (v3_all) helps only at the newest run:** day 0 drops from 13 to 8 false blocks, and BSS rises from .415 to .510. Live, it needs the latest observation, so it suits the first window only.
+- **History alone changes little at the tested leads:** it adds only day-0 rows.
+- **Caveat:** the differences are a few blocks out of about 50 hits per lead, in three FRA test winters. They point the same way across leads and winters, but are not tested for significance. A paired bootstrap on `snow-mos-experiments-3-blocks.json` would settle that.
+
+**Candidate (not adopted).** A v4 would be v3_timing_hist, with persistence for day 0. It needs `past_hours` in the live refresh, and a significance check first.
 
 **Canvas.** The Design canvas page "Winterdienst · 48-h-Prognose" has a draft chart "Wann genau? Schnee je 6-Stunden-Fenster". It shows a per-day probability band over per-window bars, with the warning threshold and the ordering limit. It uses sample data and is not in the app yet.
 
