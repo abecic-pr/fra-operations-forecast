@@ -397,7 +397,7 @@ Extra test winters (newest run, best-CSI threshold):
 
 **Canvas.** The Design canvas page "Winterdienst · 48-h-Prognose" has a draft chart "Wann genau? Schnee je 6-Stunden-Fenster". It shows a per-day probability band over per-window bars, with the warning threshold and the ordering limit. It uses sample data and is not in the app yet.
 
-## Snow log, check against observations and today's correction (13 Dec 2026, code ready, correction model not trained yet)
+## Snow log, check against observations and today's correction (13 Dec 2026, implemented, correction model trained)
 
 Requested by Philipp on 13 Dec 2026: forecast snow for today, then compare with what happened and correct when observations come in. Online re-learning of the model over days was replayed on the winters 2024–2026 first, with the wind model's safeguards (shrinkage to the raw forecast, each window once, decay, guard). Probabilities improved slightly (Brier 0.0276 → 0.0262–0.0270 at the newest run). False alarms did not fall in any setting and mostly rose. It was therefore not built. What helps is the observation of the hour before a window (rounds 2 and 3), so that is the correction.
 
@@ -426,7 +426,14 @@ Requested by Philipp on 13 Dec 2026: forecast snow for today, then compare with 
   - `hours[0].ml.p_winter_6h_corrected`;
   - `ml.window_model.correction` with `status` (`applied`, `no_model_artifact`, `no_observation`, `no_inputs`), `observation` (hour, value, METAR times) and `best_threshold`.
   - `p_winter_6h` is unchanged.
-- **Not trained yet.** The training needs the Previous Runs archive, which this environment cannot reach. Run `python -m fra_forecast.snow_obs --data-dir data` on a machine with the v3 cache. It writes `snow-mos-v3-obs.json` and `-evaluation.json` and prints the newest-run scores next to v3 on the same blocks. Until then the status is `no_model_artifact` and nothing is corrected.
+- **Trained on 13 Dec 2026** on Philipp's machine with `python -m fra_forecast.snow_obs --data-dir data` (artifacts `fra_forecast/models/snow-mos-v3-obs.json` and `-evaluation.json`). Leave one winter out at FRA, newest run, 1919 blocks (1916 with an observation), scored on the same blocks as v3:
+
+  | Model | Brier | BSS | Threshold | CSI | POD | FAR |
+  |---|---|---|---|---|---|---|
+  | snow-mos-v3-obs (with observation) | 0.02346 | 0.504 | 0.20 | 0.565 | 0.616 | 0.129 |
+  | snow-mos-v3 | 0.02765 | 0.415 | 0.20 | 0.509 | 0.556 | 0.141 |
+
+  Better on every measure, at the same threshold. This is day 0 only, and the training observation is DWD 01420, not the METAR used live, so the live scores in `snow_verification` are the check that counts. No significance test was run for this comparison; round 3's week bootstrap found the Brier gain of the observation reliable at day 0.
 
 **Limits.**
 - On Vercel the log is per-instance storage and starts empty after a cold start. A persistent server or a local run keeps it; durable storage (a database) is open.
