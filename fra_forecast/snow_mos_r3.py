@@ -242,8 +242,9 @@ def matched_threshold(items, preds, day, pod):
     """The highest threshold whose detection rate is at least pod (so false alarms compare at equal detection)."""
     idx = [i for i, r in enumerate(items) if r["day"] == day]
     events = sum(items[i]["y"] for i in idx)
+    # The target comes rounded to 3 decimals from the results: compare rounded, or v3 misses its own rate.
     for t in [x / 100 for x in range(95, 0, -1)]:
-        if events and sum(items[i]["y"] for i in idx if preds[i] >= t) / events >= pod:
+        if events and round(sum(items[i]["y"] for i in idx if preds[i] >= t) / events, 3) >= pod:
             return t
     return 0.01
 

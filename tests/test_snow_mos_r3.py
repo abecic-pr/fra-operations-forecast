@@ -76,6 +76,24 @@ class FalseAlarms(unittest.TestCase):
         self.assertEqual(t, 0.6)
         self.assertEqual(r3.alarm_counts(self.items(), preds, t, 1)["false_alarms"], 0)
 
+    def test_matched_threshold_accepts_a_rounded_target(self):
+        # 49 of 99 events is 0.49495, reported as 0.495: the threshold that gives it must still count.
+        items = [{"day": 1, "start": str(i), "y": int(i < 99)} for i in range(120)]
+        preds = [0.5 if i < 49 else 0.1 for i in range(99)] + [0.05] * 21
+        self.assertEqual(r3.matched_threshold(items, preds, 1, 0.495), 0.5)
+
+
+class BootstrapCheckTest(unittest.TestCase):
+    def test_identical_variant_shows_no_difference(self):
+        from fra_forecast import snow_mos_r3_check as check
+        rows = [{"start": f"202501{1 + i // 4:02d}{(i % 4) * 6:02d}", "day": 1, "winter": 2025,
+                 "observed": int(i % 5 == 0), "v3": 0.6 if i % 5 == 0 or i % 7 == 0 else 0.1} for i in range(80)]
+        for r in rows:
+            r["same"] = r["v3"]
+        out = check.check(rows, reps=50, variants=("same",))["1"]["variants"]["same"]
+        self.assertEqual(out["false_alarms_ci"], [0, 0])
+        self.assertEqual(out["observed"]["brier"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

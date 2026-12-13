@@ -346,15 +346,15 @@ Best-CSI threshold per lead (test winters 2024–2026 at FRA):
 
 The best-CSI threshold picks a different detection rate per variant, so its FAR cannot be compared directly. The like-for-like comparison holds detection at v3's level.
 
-False alarms at v3's detection rate (false blocks / alarm blocks; false days / alarm days):
+False alarms at v3's detection rate (false blocks / alarm blocks; false days / alarm days). These counts were recomputed from the stored blocks after a fix: the first run compared detection with the rounded target (0.495 instead of 49/99), so v3 was matched one threshold step lower at days 0 and 1. The run's printout and the first version of this section said 31 → 22 false alarms at day 1. That came from this error.
 
-| Variant | day 0 (POD ≥ .56) | day 1 (POD ≥ .49) | day 2 (POD ≥ .43) |
+| Variant | day 0 (POD .556) | day 1 (POD .495) | day 2 (POD .434) |
 |---|---|---|---|
-| v3 | 13/70; 3/40 | 31/82; 10/43 | 17/60; 4/31 |
-| v3_timing | 14/70; 3/40 | **22/72; 6/36** | 15/59; **2/28** |
-| v3_hist | 13/69; 4/41 | 23/73; 7/39 | 19/62; 6/33 |
-| v3_timing_hist | 13/70; 2/40 | 23/73; 6/36 | **14/57; 2/28** |
-| v3_all | **8/64; 2/38** | 27/77; 7/38 | 16/60; 3/29 |
+| v3 | 9/64; 3/37 | 18/67; 4/34 | 17/60; 4/31 |
+| v3_timing | 12/67; 2/38 | 22/72; 6/36 | 15/59; 2/28 |
+| v3_hist | 13/69; 4/41 | 20/69; 6/37 | 19/62; 6/33 |
+| v3_timing_hist | 13/70; 2/40 | 23/72; 6/36 | 14/57; 2/28 |
+| v3_all | 8/63; 2/38 | 22/71; 5/35 | 16/60; 3/29 |
 
 Extra test winters (newest run, best-CSI threshold):
 
@@ -364,17 +364,36 @@ Extra test winters (newest run, best-CSI threshold):
 | v3_timing_hist | .465 / .478 / .21 | .596 / .543 / .39 |
 | v3_all | .573 / .638 / .19 | .626 / .562 / .40 |
 
-**Reading.**
-- **Timing inputs lower false alarms at 1–2 days at equal detection.**
-  - Day 1: 31 → 22 false blocks (38 % → 31 %) and 10 → 6 false days.
-  - Day 2: 17 → 14–15 false blocks and 4 → 2 false days.
-  - BSS rises slightly at every lead.
-  - In both extra winters, timing also lowers FAR against v3_hist.
-- **Observed persistence (v3_all) helps only at the newest run:** day 0 drops from 13 to 8 false blocks, and BSS rises from .415 to .510. Live, it needs the latest observation, so it suits the first window only.
-- **History alone changes little at the tested leads:** it adds only day-0 rows.
-- **Caveat:** the differences are a few blocks out of about 50 hits per lead, in three FRA test winters. They point the same way across leads and winters, but are not tested for significance. A paired bootstrap on `snow-mos-experiments-3-blocks.json` would settle that.
+**Significance check.** `python -m fra_forecast.snow_mos_r3_check --reps 1000 --pods 0.6 0.65` writes `fra_forecast/models/snow-mos-experiments-3-check.json`.
+- It is a paired bootstrap over calendar weeks within each test winter: 71 weeks and 99 snow blocks per lead. Weeks are used because snowy spells span days. Resampling by day gives nearly the same intervals.
+- The matching threshold is chosen again in every resample.
+- It is run at v3's best-CSI detection rate and at 60 % and 65 %.
 
-**Candidate (not adopted).** A v4 would be v3_timing_hist, with persistence for day 0. It needs `past_hours` in the live refresh, and a significance check first.
+| Lead | Variant | False alarms vs v3 (95 % interval) at v3's rate / 60 % / 65 % | Brier vs v3: share of resamples better |
+|---|---|---|---|
+| day 0 | v3_timing | +3 [−24, 10] / −9 [−28, 9] / −4 [−33, 10] | 99 % |
+| day 0 | v3_timing_hist | +4 [−29, 8] / −5 [−34, 7] / −11 [−41, 7] | 100 % |
+| day 0 | v3_all | −1 [−39, 3] / −13 [−51, 4] / −20 [−63, 2] | 100 % |
+| day 1 | v3_timing | +4 [−27, 12] / −9 [−34, 10] / −7 [−35, 9] | 94 % |
+| day 1 | v3_timing_hist | +5 [−27, 11] / −3 [−33, 12] / −1 [−34, 14] | 90 % |
+| day 2 | v3_timing | −2 [−32, 6] / −10 [−29, 21] / +8 [−25, 22] | 72 % |
+| day 2 | v3_timing_hist | −3 [−33, 11] / +3 [−30, 22] / +11 [−29, 21] | 69 % |
+
+**Reading (corrected).**
+- **No variant lowers false alarms reliably.** Every interval includes 0.
+  - At v3's own detection rate, the timing variants give about as many false alarms as v3.
+  - At higher detection (60–65 %), timing and observed persistence tend to give fewer, but not reliably.
+- **The false-alarm count is very jumpy.** At day 1, v3 needs 18 false alarms for 49 snow blocks and 31 for 50. One snow block more costs 13 false alarms. With about 100 snow blocks per lead, differences of 5–10 false alarms cannot be told apart from chance.
+- **What holds is a better probability at the newest run (day 0).**
+  - The Brier score is better in 98–100 % of resamples for all variants.
+  - It is better by far with observed persistence: v3_all BSS .510 vs .415.
+  - At days 1–2 the gain is small and uncertain: Brier better in 69–94 % of resamples.
+- **Consequence for the goal "fewer false alarms":**
+  - More of the same forecast inputs does not get there.
+  - Options are a cost-based threshold (FraAlliance's cost of a missed vs an unneeded order) and day-level alarms instead of 6-h blocks; false-alarm days are already far fewer.
+  - Ensembles or more test winters are other options.
+
+**Candidate (not adopted).** Observed persistence for the first window (v3_all at day 0) is the only clear gain. It needs the latest DWD observation in the live refresh. Timing inputs are not worth `past_hours` on this evidence.
 
 **Canvas.** The Design canvas page "Winterdienst · 48-h-Prognose" has a draft chart "Wann genau? Schnee je 6-Stunden-Fenster". It shows a per-day probability band over per-window bars, with the warning threshold and the ordering limit. It uses sample data and is not in the app yet.
 
