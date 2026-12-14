@@ -149,7 +149,8 @@ function WindChart({ slots, selected, keys, hover, onHover }: { slots: Slot[]; s
   return <svg className="ov-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${series.map(s => s.label).join(', ')} for the next 48 hours, limits dashed`}
     onMouseMove={e => { const rect = e.currentTarget.getBoundingClientRect(); const px = (e.clientX - rect.left) / rect.width * W; onHover(Math.max(0, Math.min(slots.length - 1, Math.round((px - l) / (W - l - r) * (slots.length - 1))))); }} onMouseLeave={() => onHover(null)}>
     {ticks(max).map(v => <g key={v}><line x1={l} x2={W - r} y1={y(v)} y2={y(v)} className="ov-grid" /><text x={l - 6} y={y(v) + 4} textAnchor="end">{v}</text></g>)}
-    {limits.map(lim => <g key={lim.kt}><line x1={l} x2={W - r} y1={y(lim.kt)} y2={y(lim.kt)} className="ov-limit" /><text x={W - r} y={y(lim.kt) - 5} textAnchor="end">{lim.label}</text></g>)}
+    {limits.filter(lim => lim.kt > max).map((lim, i) => <text key={lim.kt} x={W - r} y={t + 10 + i * 14} textAnchor="end">↑ {lim.label} (off scale)</text>)}
+    {limits.filter(lim => lim.kt <= max).map(lim => <g key={lim.kt}><line x1={l} x2={W - r} y1={y(lim.kt)} y2={y(lim.kt)} className="ov-limit" /><text x={W - r} y={y(lim.kt) - 5} textAnchor="end">{lim.label}</text></g>)}
     {days.map(({ s, i }) => <g key={s.time}><line x1={x(i)} x2={x(i)} y1={t} y2={H - b} className="ov-grid" /><text x={x(i)} y={H - 8} textAnchor="middle">{local(s.time, { weekday: 'short' })} 00:00</text></g>)}
     <text x={l} y={H - 8}>Now</text>
     {allZero && <text x={(l + W - r) / 2} y={y(max * .8) + 4} textAnchor="middle" className="ov-chart-note">{keys.every(k => k === 'tailwind' || k === 'landing') ? `No tailwind on ${[keys.includes('tailwind') ? 'runway 18' : '', keys.includes('landing') ? slots.find(s => s.od)?.od ?? '07/25' : ''].filter(Boolean).join(' or on ')} in the next 48 h` : 'All selected values stay at 0 kt for the next 48 h'}</text>}

@@ -46,8 +46,14 @@ export function useWindSeries(): [WindSeriesKey[], (keys: WindSeriesKey[]) => vo
   return [keys, (next) => { try { localStorage.setItem(STORE, JSON.stringify(next)); } catch { /* private mode */ } setKeys(next); window.dispatchEvent(new Event(EVENT)); }];
 }
 
-/** Upper bound of the y axis: data and visible limits, rounded up to 5 kt (at least 25). */
+/** Upper bound of the y axis, zoomed to the data: 20 % headroom, at least 8 kt. A limit is drawn only when the data
+ * come within 60 % of it; limits further up are shown as a note at the top edge instead of squashing the chart. */
 export function axisMax(values: number[], limits: number[]) {
-  return Math.max(25, Math.ceil(Math.max(0, ...values, ...limits.map(l => l + 3)) / 5) * 5);
+  const top = Math.max(0, ...values);
+  const near = limits.filter(l => top >= l * 0.6);
+  const raw = Math.max(top * 1.2, 8, ...near.map(l => l + 3));
+  const step = tickStep(raw);
+  return Math.ceil(raw / step) * step;
 }
-export const ticks = (max: number) => { const step = max > 30 ? 10 : 5; return Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step); };
+const tickStep = (max: number) => max > 30 ? 10 : max > 12 ? 5 : 2;
+export const ticks = (max: number) => { const step = tickStep(max); return Array.from({ length: Math.floor(max / step) + 1 }, (_, i) => i * step); };

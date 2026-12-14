@@ -182,3 +182,4 @@ Follow-up (14 December 2026):
   - Gusts are drawn dashed.
   - Values below 0.5 kt are listed as "0 kt" instead of drawn.
 - **Limit colours:** each limit band and line takes the colour of the series it applies to. The 40 kt crosswind line alternates both colours when crosswind and gust crosswind are both selected.
+- **Y axis zoom:** the axis follows the shown data (20 % headroom, at least 8 kt; ticks every 2, 5 or 10 kt). A limit is drawn only when the data reach 60 % of it; otherwise it is named at the top edge as "↑ limit" so the user still knows it exists.
