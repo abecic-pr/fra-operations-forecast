@@ -234,3 +234,18 @@ Next steps, not started: terrain-aware downscaling (for example WindNinja); Hess
 - Terminal heights are measured from the DSM (Terminal 1 about 15–19 m above the surrounding ground). Flugsteige G/H/J (Terminal 3) postdate the DSM and are set to an estimated 15 m.
 - Default vertical scale is 1× ("Echt"); 2× and 4× remain as options. A low sun and a lower, closer camera make the genuinely flat relief readable.
 - WindNinja still runs on bare terrain (vegetation class `trees`), not on the DSM.
+
+### Update: building volumes and model base (14 December 2026)
+
+Philipp said the real-height version still looked like a flat map. Changes:
+- 26,705 buildings from Overture Maps (release 2026-11-18.0; OpenStreetMap ODbL plus Microsoft ML Buildings) are extruded as volumes, in `fra3d-buildings.json` (int16 stream). The selection keeps buildings of 200 m² and up, and 80 m² and up within 4.5 km of the airport.
+- Height basis:
+  - 36 % have an OSM height;
+  - 15 % come from the floor count;
+  - 6 % come from the Copernicus surface model minus a bare-ground estimate;
+  - 43 % are estimated from building type or size.
+  The artboard shows these shares.
+- Bare ground is estimated with a grey opening (450 m) of the DSM. Under mapped buildings, the drawn ground uses this estimate, so buildings do not stand on their own surface bump. Forest stays in the surface model.
+- The terrain is drawn as a block with side walls. The view presets are "Ganzes Modell" (the start view), "Flughafen", "Terminal 1" and "Bahn 18". A wind mast at the airport centre marks 10, 80, 120 and 180 m.
+- In the Canvas 2D path, ground cells near the camera are finer (30–90 m).
+- Scripts: `scripts/airport3d/5a_fetch_overture.py` and `5_buildings.py`.
