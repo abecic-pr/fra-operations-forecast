@@ -152,3 +152,20 @@ If time is limited: **DWD wind + gusts, METAR, archived ICON runs, observed OD a
 ## Live aircraft (`/api/aircraft`, schema aircraft-0.1)
 
 `generated_at`, `source` {name, url, licence, fetched_at, status, error?}, `radius_nm`, `board_generated_at`, `aircraft[]` with `hex`, `callsign`, `registration`, `aircraft_type`, `latitude`, `longitude`, `altitude_ft` (null on ground), `on_ground`, `ground_speed_kt`, `track_deg`, `vertical_rate_fpm`, `observed_at`, `board_flight` {id, number, operation, airport, at, time_basis} or null, and `limitations`. Live, cached 10 s, not stored. See docs/airport-traffic.md.
+
+## Wind chart series (14 December 2026)
+
+The runway 18 forecast panel ("Tailwind forecast") can show other wind quantities besides tailwind. The user picks one or several, or "All". The choice is kept in `localStorage` (`fra.windSeries`). All series are derived in the browser from the same forecast frame (`src/data/windSeries.ts`); the backend JSON is unchanged.
+
+| Series | Derivation |
+|---|---|
+| Tailwind | `tailwindKt` |
+| Headwind | `max(0, northKt)` |
+| Crosswind | `crosswindKt` |
+| Gust crosswind | `gustCrosswindKt` |
+| Wind speed | `hypot(eastKt, northKt)` |
+| Gusts | `gustKt` |
+
+- Limit lines follow the selection: 15 kt departure tailwind, and 40 kt crosswind for crosswind and gust crosswind.
+- Past issued forecasts and DWD measurements exist for tailwind only, so the other series start at the current time.
+- With one series the chart keeps the filled area. With several, it draws plain lines, and the readout below the chart lists each value at the hovered or selected time.

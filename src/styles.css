@@ -1063,3 +1063,13 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .air-traffic-log button:disabled { cursor:default; opacity:1; }
 .air-traffic-note summary { cursor:pointer; font-size:10px; }
 .air-traffic-note[open] summary { margin-bottom:4px; }
+.series-picker { display:flex; flex-wrap:wrap; gap:5px; margin-top:12px; }
+.series-picker button { display:flex; align-items:center; gap:5px; padding:4px 9px; border-radius:999px; border:1px solid #ffffff30; background:transparent; color:#c7d5ce; font:inherit; font-size:10px; cursor:pointer; }
+.series-picker button i { width:8px; height:8px; border-radius:50%; opacity:.45; }
+.series-picker button.is-active { background:#ffffff1f; color:#fff; border-color:#ffffff55; }
+.series-picker button.is-active i { opacity:1; }
+.series-readout { display:flex; flex-wrap:wrap; gap:3px 10px; font-size:10px; color:#d7e0db; margin-top:4px; min-height:14px; }
+.series-readout span { display:flex; align-items:center; gap:4px; }
+.series-readout i { width:8px; height:8px; border-radius:50%; }
+.series-readout b { font-weight:650; font-variant-numeric:tabular-nums; color:#fff; }
+.series-readout-time { color:#aebfb5; }
