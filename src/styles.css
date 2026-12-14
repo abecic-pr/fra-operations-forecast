@@ -1083,10 +1083,27 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .ov-readout-time { color:var(--ov-ink); font-weight:600; }
 .ov-readout i { border-radius:50%; width:10px; height:10px; }
 .forecast-panel .series-readout, .forecast-panel .comparison-status { flex-shrink:0; }
-.wind-vectors { pointer-events:none; }
-.wind-vectors .wind-vector-label { font: 650 13px Inter, system-ui, sans-serif; fill:#fff; paint-order:stroke; stroke:#0b1630; stroke-width:4px; stroke-linejoin:round; }
-.wind-vectors .wind-vector-label tspan { paint-order:stroke; }
-.wind-vectors .wind-vector-label.is-zero { font-weight:500; font-size:12px; fill:#dfe7ef; }
+/* Wind arrows for runway 18: a card in the lower-left corner, out of the way of the runways; the wind legend moves beside it. */
+.wind-vectors-card { position:absolute; z-index:3; left:26px; bottom:48px; width:250px; box-sizing:border-box; padding:14px 16px 12px; border-radius:18px; display:flex; flex-direction:column; gap:8px; }
+.wind-vectors-card h3 { margin:0; font-size:13px; font-weight:600; display:flex; justify-content:space-between; align-items:baseline; }
+.wind-vectors-card h3 small { font-size:10.5px; font-weight:400; color:#c7d5ce; }
+.wind-vectors-card svg { width:150px; height:150px; align-self:center; overflow:visible; }
+.wind-vectors-card .ring { fill:#0b16172e; stroke:#ffffff1f; }
+.wind-vectors-card .runway { stroke:#ffffff40; stroke-width:7; stroke-linecap:round; }
+.wind-vectors-card .rwy { font-size:10px; font-weight:700; fill:#d6e0db; }
+.wind-vectors-card .compass { font-size:9px; fill:#acbeb4; }
+.wind-vectors-card .halo { stroke:#0b1630; stroke-opacity:.5; stroke-width:5.5; stroke-linecap:round; }
+.wind-vectors-values { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; margin:0; }
+.wind-vectors-values div { display:flex; justify-content:space-between; align-items:baseline; gap:6px; font-size:11px; }
+.wind-vectors-values dt { display:flex; align-items:center; gap:5px; color:#d6e0db; white-space:nowrap; }
+.wind-vectors-values dt i { width:7px; height:7px; border-radius:50%; flex:none; }
+.wind-vectors-values dd { margin:0; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.wind-vectors-values dd small { font-weight:400; color:#acbeb4; }
+.wind-vectors-note { font-size:9.5px; line-height:1.4; color:#acbeb4; }
+.wind-vectors-empty { margin:0; font-size:11px; color:#c7d5ce; }
+@media (min-width:901px) { .wind-legend { left:288px; } }
+@media (min-width:1600px) { .wind-vectors-card { left:36px; } .wind-legend { left:298px; } }
+@media (max-width:900px) { .wind-vectors-card { display:none; } }
 
 /* Air traffic on the map: canvas design "Map View · Flugverkehr" (Dec 2026). Panel left, runway timeline bottom, Runway 18 stays on the right. */
 .air-traffic-panel { gap: 12px; padding: 16px 14px 12px; border-radius: 22px; }

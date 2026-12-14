@@ -105,7 +105,7 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
     <ObservationLayer map={mapInstance} data={showSnow?winter.data:observations.data} enabled={showObs}/>
     {!showTraffic&&<AirportDirectionLayer map={mapInstance} view={view}/>}
     {focus==='airport'&&<AircraftLayer map={mapInstance} traffic={traffic}/>}
-    {!showTraffic&&<WindVectors map={mapInstance} frame={frame}/>}
+    {!showTraffic&&<WindVectors frame={frame}/>}
     {showTraffic&&<RunwayUseLayer map={mapInstance} events={aircraft.events} now={traffic.now} filter={filter}/>}
     {showTraffic&&<AircraftPositions map={mapInstance} data={shownAircraft} selected={selectedAircraft} onSelect={selectAircraft} now={traffic.now} runways={aircraft.runways} filter={filter}/>}
     <div className="map-vignette"/>
