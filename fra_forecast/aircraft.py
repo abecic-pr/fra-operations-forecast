@@ -36,6 +36,13 @@ AIRLINES = {
 
 _cache = {"at": 0.0, "value": None}
 _lock = threading.Lock()
+# Airport box (runways, aprons, taxiways) and the near-airport limits for "FRA traffic".
+FRA_BOX = (49.99, 50.065, 8.48, 8.61)
+NEAR_NM, NEAR_FT = 25, 8000
+# Runway log: take-offs and landings seen in this server instance (no collector, no storage).
+EVENT_KEEP = timedelta(hours=3)
+EVENT_REPEAT = timedelta(minutes=60)
+_events = []
 
 
 def _key(prefix, number):
@@ -151,7 +158,10 @@ def runway_observation(lat, lon, track, ground_speed, altitude, on_ground, verti
             alt = 0 if on_ground else altitude
             if -150 <= along <= length + 150 and cross <= 90 and (on_ground or (alt is not None and alt <= 1200)):
                 movement = operation or ("departure" if (vertical_rate or 0) > 200 else "landing" if (vertical_rate or 0) < -200 else None)
-                phase = "takeoff_roll" if movement == "departure" else "landing_roll" if movement == "landing" else "on_runway"
+                if on_ground:
+                    phase = "takeoff_roll" if movement == "departure" else "landing_roll" if movement == "landing" else "on_runway"
+                else:  # airborne over the runway: lift-off/climb or flare/short final
+                    phase = "initial_climb" if movement == "departure" else "final_approach" if movement == "landing" else "on_runway"
             elif -15_000 <= along < -150 and cross <= 150 + 0.05 * -along and alt is not None and alt <= 4500 and (vertical_rate or 0) <= 500:
                 movement, phase = "landing", "final_approach"
             elif length + 150 < along <= length + 12_000 and cross <= 200 + 0.08 * (along - length) and alt is not None and alt <= 6000 and (vertical_rate or 0) >= 0:
@@ -161,6 +171,59 @@ def runway_observation(lat, lon, track, ground_speed, altitude, on_ground, verti
             if best is None or cross < best[0]:
                 best = (cross, {"runway": name, "phase": phase, "movement": movement, "basis": "adsb_position_and_track"})
     return best[1] if best else None
+
+
+def distance_nm(lat, lon):
+    dy = (lat - FRA[0]) * 60
+    dx = (lon - FRA[1]) * 60 * math.cos(math.radians(FRA[0]))
+    return math.hypot(dx, dy)
+
+
+def fra_related(row):
+    """Aircraft at or for FRA: on the airport, at a runway, on today's board, or low and near.
+    Everything else (overflights, other airports) is airspace context."""
+    lat, lon = row["latitude"], row["longitude"]
+    if FRA_BOX[0] <= lat <= FRA_BOX[1] and FRA_BOX[2] <= lon <= FRA_BOX[3]:
+        return True
+    if row.get("runway_observation") or row.get("board_flight"):
+        return True
+    alt = 0 if row.get("on_ground") else row.get("altitude_ft")
+    return alt is not None and alt <= NEAR_FT and row.get("distance_nm", 99) <= NEAR_NM and not row.get("on_ground")
+
+
+def runway_event(row):
+    """A take-off or landing seen at a runway, or None. Landings count from short final (≤ 1200 ft)."""
+    seen = row.get("runway_observation") or {}
+    phase, movement = seen.get("phase"), seen.get("movement")
+    if movement == "departure" and phase in ("takeoff_roll", "initial_climb"):
+        kind = "departure"
+    elif movement == "landing" and (phase == "landing_roll" or (phase == "final_approach" and (row.get("altitude_ft") or 99_999) <= 1200)):
+        kind = "landing"
+    else:
+        return None
+    board = row.get("board_flight") or {}
+    return {"hex": row.get("hex"), "kind": kind, "runway": seen["runway"], "phase": phase,
+            "seen_at": row["observed_at"], "callsign": row.get("callsign"), "registration": row.get("registration"),
+            "aircraft_type": row.get("aircraft_type"), "flight": board.get("number"), "airport": board.get("airport"),
+            "board_at": board.get("at"), "basis": "adsb_position_and_track"}
+
+
+def record_events(rows, events, now):
+    """Adds new runway events to ``events`` (in place) and drops ones older than EVENT_KEEP.
+    One event per aircraft and kind within EVENT_REPEAT. Returns the log, newest first."""
+    cutoff = now - EVENT_KEEP
+    events[:] = [e for e in events if datetime.fromisoformat(e["seen_at"].replace("Z", "+00:00")) >= cutoff]
+    for row in rows:
+        event = runway_event(row)
+        if not event or not event["hex"]:
+            continue
+        at = datetime.fromisoformat(event["seen_at"].replace("Z", "+00:00"))
+        if any(e["hex"] == event["hex"] and e["kind"] == event["kind"]
+               and abs(datetime.fromisoformat(e["seen_at"].replace("Z", "+00:00")) - at) < EVENT_REPEAT for e in events):
+            continue
+        events.append(event)
+    events.sort(key=lambda e: e["seen_at"], reverse=True)
+    return list(events)
 
 
 def parse(payload, fetched_at, index, now):
@@ -193,6 +256,8 @@ def parse(payload, fetched_at, index, now):
         movement = (seen_runway or {}).get("movement") or (None if row["on_ground"] else "landing" if rate < -300 else "departure" if rate > 300 else None)
         row["board_flight"] = match(callsign, index, now, ac.get("r"), movement, row["on_ground"])
         row["runway_observation"] = runway_observation(lat, lon, *state, (row["board_flight"] or {}).get("operation")) if row["board_flight"] else seen_runway
+        row["distance_nm"] = round(distance_nm(lat, lon), 1)
+        row["fra_related"] = fra_related(row)
     rows.sort(key=lambda r: (r["board_flight"] is None, r["callsign"] or "~"))
     return rows
 
@@ -211,14 +276,19 @@ def snapshot(data_dir, fetch, now=None, max_age=4):
         try:
             rows = parse(json.loads(fetch(URL)), now, board_index(traffic), now)
             source["status"] = "available"
+            events = record_events(rows, _events, now)
         except (OSError, ValueError) as exc:
             rows, source["status"], source["error"] = [], "unavailable", str(exc)[:200]
+            events = list(_events)
         value = {"schema_version": "aircraft-0.1", "generated_at": iso(now), "source": source,
                  "radius_nm": RADIUS_NM, "board_generated_at": (traffic or {}).get("generated_at"),
-                 "aircraft": rows,
+                 "aircraft": rows, "runway_events": events,
+                 "runway_events_since": min((e["seen_at"] for e in events), default=None),
                  "limitations": ["ADS-B coverage is volunteer-fed and can miss aircraft.",
                                  "Board match by registration, else by exact callsign = flight number; aircraft without either stay unmatched.",
-                                 "runway_observation is read from the aircraft's ADS-B position and track at that moment; it is not an assignment and is missing whenever coverage is."]}
+                                 "runway_observation is read from the aircraft's ADS-B position and track at that moment; it is not an assignment and is missing whenever coverage is.",
+                                 "runway_events only covers the time this server instance was polled (while someone had the view open); it is not a complete movement log.",
+                                 "fra_related: on the airport, at a runway, matched to the FRA board, or airborne within 25 NM below 8,000 ft."]}
         if source["status"] == "available":
             _cache.update(at=time.monotonic(), value=value)
         return value

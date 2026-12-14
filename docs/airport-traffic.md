@@ -45,3 +45,29 @@ Requested by Philipp: not all aircraft were selectable, positions felt stale, a 
 - **Freshness:** server cache 4 s (was 10 s), browser poll 5 s (was 10 s). Markers persist and move on every second by ground speed and track since the observation, at most 20 s; the panel says so.
 - **Panel:** every row is clickable; with a live position the map flies to the aircraft and highlights its label, otherwise the row says why there is no position. Rows show the observed runway. "Take-offs / Landings" lists the runways seen on ADS-B tracks in the last 30 min while the view is open (kept in the browser, not stored).
 - Tests: `tests/test_aircraft.py` (registration and state windows, runway observation on 25C/25L/final/18 climb, crossing, taxiing, overflight).
+
+## FRA traffic filter and runway log (14 December 2026)
+
+Philipp asked for a focus on aircraft at Fraport: when and from which runway aircraft take off, and where and when they land. Other airspace traffic is secondary.
+
+- `/api/aircraft` rows gain `distance_nm` and `fra_related`. An aircraft is FRA traffic if it is:
+  - inside the airport box (lat 49.99–50.065, lon 8.48–8.61);
+  - at a runway (`runway_observation`);
+  - matched to the FRA board;
+  - or airborne within 25 NM below 8,000 ft.
+- The map and the panel show FRA traffic by default. "All airspace" brings back the full 60 NM picture.
+- The snapshot gains `runway_events` (newest first) and `runway_events_since`. Each event has:
+  - `hex`, `kind` (`departure` or `landing`), `runway`, `phase`, `seen_at`;
+  - `callsign`, `registration`, `aircraft_type`;
+  - from the board, when matched: `flight`, `airport`, `board_at`.
+- Event rules (read from the aircraft's own ADS-B position and track, never from the operating direction or the schedule):
+  - A **take-off** is logged at the take-off roll or the initial climb.
+  - A **landing** is logged at the landing roll or on final at or below 1,200 ft.
+  - Each aircraft gets one event per kind within 60 minutes. Events are kept for 3 hours.
+- The panel has two tabs:
+  - **Runways:** aircraft at the runways now, plus the take-off/landing log ("time · flight · to/from · RWY").
+  - **Board:** upcoming movements, as before.
+  - The browser merges the server log with what it has seen itself.
+- **Limitation:** the log is held in the memory of the serverless instance and filled only while someone polls `/api/aircraft`. It is not a complete movement record. A product-grade log needs a collector that polls continuously and stores the events, for example a cron job writing to a database.
+- Aircraft whose callsign is not the board flight number and whose registration is missing from the board stay unmatched. The log then shows the callsign and type instead of the destination.
+- An aircraft airborne over the runway is classed as initial climb (departure) or final approach (landing), not as a take-off or landing roll.

@@ -1051,3 +1051,15 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .air-traffic-rwy { font-size:10px; font-weight:700; padding:1px 5px; border-radius:5px; background:#e7f36d; color:#12201d; }
 .air-traffic-missing { margin:0 4px 8px; font-size:10px; line-height:1.4; color:#ffd9b8; }
 .leaflet-tooltip.live-plane-label.is-selected { background:#e7f36d; color:#12201d; }
+.air-traffic-scope button { font-size: 11px; padding: 6px 10px; flex: 1; }
+.air-traffic-tabs { display:flex; gap:4px; border-bottom:1px solid #ffffff22; }
+.air-traffic-tabs button { flex:1; background:none; border:0; border-bottom:2px solid transparent; color:#c7d5ce; font:inherit; font-size:12px; font-weight:650; padding:6px 0 7px; cursor:pointer; }
+.air-traffic-tabs button.is-active { color:#fff; border-bottom-color:#e7f36d; }
+.air-traffic-log { display:flex; flex-direction:column; min-height:0; flex:1; overflow-y:auto; scrollbar-width:thin; scrollbar-color:#ffffff30 transparent; }
+.air-traffic-log h3 { margin:10px 4px 4px; font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.05em; color:#c7d5ce; }
+.air-traffic-log h3 small { text-transform:none; letter-spacing:0; font-weight:400; }
+.air-traffic-log .air-traffic-list { flex:none; overflow:visible; }
+.air-traffic-rwy.is-big { font-size:12px; padding:4px 6px; min-width:30px; text-align:center; }
+.air-traffic-log button:disabled { cursor:default; opacity:1; }
+.air-traffic-note summary { cursor:pointer; font-size:10px; }
+.air-traffic-note[open] summary { margin-bottom:4px; }

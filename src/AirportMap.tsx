@@ -8,7 +8,7 @@ import {AircraftLayer, RunwayTrafficSummary, ParallelForecast, type TrafficContr
 import WindLayer from './WindLayer';
 import WindSpeedLayer from './WindSpeedLayer';
 import SnowLayer, { RadarSplit, SnowLegend, useWinter } from './SnowLayer';
-import { AircraftPositions, TrafficPanel, useAircraft, type Aircraft } from './AirTraffic';
+import { AircraftPositions, TrafficPanel, scoped, useAircraft, type Aircraft } from './AirTraffic';
 import { ObservationLayer } from './WinterLayers';
 import WindForecast from './WindForecast';
 import { AirportDirectionLayer, DirectionBadge } from './AirportDirection';
@@ -34,6 +34,8 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
   const winter=useWinter(showSnow,dataset.generatedAt);
   const [showTraffic,setShowTraffic]=useState(false),[selectedAircraft,setSelectedAircraft]=useState<string|null>(null);
   const aircraft=useAircraft(showTraffic);
+  const [scope,setScope]=useState<'fra'|'all'>('fra');
+  const shownAircraft=useMemo(()=>scoped(aircraft.data,scope),[aircraft.data,scope]);
   const [split,setSplit]=useState(50),[showObs,setShowObs]=useState(false);
   const observations=useWinter(showObs&&!showSnow,dataset.generatedAt);
   const selectAircraft=useCallback((hex:string)=>setSelectedAircraft(current=>current===hex?null:hex),[]);
@@ -99,7 +101,7 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
     <ObservationLayer map={mapInstance} data={showSnow?winter.data:observations.data} enabled={showObs}/>
     <AirportDirectionLayer map={mapInstance} view={view}/>
     {focus==='airport'&&<AircraftLayer map={mapInstance} traffic={traffic}/>}
-    {showTraffic&&<AircraftPositions map={mapInstance} data={aircraft.data} selected={selectedAircraft} onSelect={selectAircraft} now={traffic.now} runways={aircraft.runways}/>}
+    {showTraffic&&<AircraftPositions map={mapInstance} data={shownAircraft} selected={selectedAircraft} onSelect={selectAircraft} now={traffic.now} runways={aircraft.runways}/>}
     <div className="map-vignette"/>
     <section className="glass map-direction-badge"><DirectionBadge view={view}/><div className="aircraft-key"><span className="arrival-key">Landing</span><span className="departure-key">Departure</span></div><small>Aircraft travel · 18 always south · configuration only</small></section>
     <button className="glass back-button" onClick={onBack}><Icon name="back" size={19}/>Dashboard</button>
@@ -107,7 +109,7 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
     <section id="layer-options" className="glass layer-popover" data-open={showLayers} aria-hidden={!showLayers} inert={!showLayers}><div className="popover-heading"><h2>Map layers</h2><button aria-label="Close map layers" onClick={()=>setShowLayers(false)}><Icon name="close" size={17}/></button></div><div className="segmented"><button className={basemap==='satellite'?'is-active':''} aria-pressed={basemap==='satellite'} onClick={()=>setBasemap('satellite')}>Satellite</button><button className={basemap==='street'?'is-active':''} aria-pressed={basemap==='street'} onClick={()=>setBasemap('street')}>Street map</button></div><div className="layer-options"><label>Wind speed & flow<input type="checkbox" checked={windEnabled} onChange={e=>setWindEnabled(e.target.checked)}/></label><label>Wind speed at airport<input type="checkbox" checked={showWindSpeed} onChange={e=>setShowWindSpeed(e.target.checked)}/></label><label>Air traffic (live)<input type="checkbox" checked={showTraffic} onChange={e=>toggleTraffic(e.target.checked)}/></label><label>Observations (METAR · DWD)<input type="checkbox" checked={showObs} onChange={e=>setShowObs(e.target.checked)}/></label><label>Snow radar & winter service<input type="checkbox" checked={showSnow} onChange={e=>setShowSnow(e.target.checked)}/></label><label>Animate wind<input type="checkbox" checked={animated} onChange={e=>setAnimated(e.target.checked)}/></label><label>Runway highlights<input type="checkbox" checked={showRunway} onChange={e=>setShowRunway(e.target.checked)}/></label><label>Airport boundary<input type="checkbox" checked={showBoundary} onChange={e=>setShowBoundary(e.target.checked)}/></label></div><p>{dataset.mode==='demo'?'Synthetic spatial field for design review.':dataset.source} Runway highlight identifies location.</p></section>
     <section className="glass wind-legend" aria-label="Wind layer legend"><div className="wind-legend-heading"><Icon name="wind" size={18}/><strong>Wind speed</strong><span className="wind-mode">{dataset.mode==='demo'?'Demo':'Airport'}</span><span>kt</span></div><div className="wind-scale"/><div className="wind-scale-labels"><span>0</span><span>10</span><span>20</span><span>30</span><span>40+</span></div><p>{speed===null?'Wind unavailable':`${speed.toFixed(1)} kt · from ${Math.round(from!)}°T`}<span>{formatUtc(frame.validTime)} UTC</span></p><small>{windEnabled?'Particles travel with the wind':'Wind layer hidden'}</small></section>
     {showSnow&&<SnowLegend data={winter.data} error={winter.error} frame={frame}/>}
-    {showTraffic&&<TrafficPanel board={traffic.preview?null:traffic.board} failed={traffic.failed} data={aircraft.data} error={aircraft.error} now={traffic.now} selected={selectedAircraft} onSelect={focusAircraft} onClose={()=>toggleTraffic(false)} runways={aircraft.runways}/>}
+    {showTraffic&&<TrafficPanel board={traffic.preview?null:traffic.board} failed={traffic.failed} data={shownAircraft} error={aircraft.error} events={aircraft.events} scope={scope} onScope={setScope} total={aircraft.data?.aircraft.length} now={traffic.now} selected={selectedAircraft} onSelect={focusAircraft} onClose={()=>toggleTraffic(false)} runways={aircraft.runways}/>}
     {showSnow&&<RadarSplit data={winter.data} error={winter.error} validTime={frame.validTime} onClose={()=>setShowSnow(false)}/>}
     {showSnow&&<div className="split-handle" role="separator" aria-orientation="vertical" aria-label="Resize split view" aria-valuemin={22} aria-valuemax={78} aria-valuenow={split} tabIndex={0} onPointerDown={dragSplit} onDoubleClick={()=>setSplit(50)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowUp')setSplit(v=>Math.min(78,v+4));if(e.key==='ArrowRight'||e.key==='ArrowDown')setSplit(v=>Math.max(22,v-4));}}><span/></div>}
     <div className={`map-inspector ${focus==='airport'?'traffic-inspector':'primary-inspector'}`}>

@@ -84,5 +84,41 @@ class AircraftTests(unittest.TestCase):
         self.assertIsNone(aircraft.runway_observation(*at("25C", 1500), 249, 15, None, True, None))  # taxiing
         self.assertIsNone(aircraft.runway_observation(*at("25C", -6000), 249, 450, 35000, False, 0))  # overflight
 
+class RunwayEventTests(unittest.TestCase):
+    def row(self, hex_, phase, movement, seen_at, altitude=None, runway="25C"):
+        return {"hex": hex_, "callsign": "DLH1", "registration": "D-AIRY", "aircraft_type": "A321",
+                "altitude_ft": altitude, "observed_at": seen_at,
+                "board_flight": {"number": "LH 1", "airport": "Berlin", "at": seen_at},
+                "runway_observation": {"runway": runway, "phase": phase, "movement": movement} if phase else None}
+
+    def test_events_logged_once_and_pruned(self):
+        now = datetime(2026, 12, 14, 9, 0, tzinfo=UTC)
+        events = []
+        rows = [self.row("a", "takeoff_roll", "departure", "2026-12-14T08:59:50Z"),
+                self.row("b", "final_approach", "landing", "2026-12-14T08:59:50Z", 2500),  # too far out
+                self.row("c", "final_approach", "landing", "2026-12-14T08:59:50Z", 900, "25L"),
+                self.row("d", "on_runway", None, "2026-12-14T08:59:50Z"),
+                self.row("e", None, None, "2026-12-14T08:59:50Z")]
+        log = aircraft.record_events(rows, events, now)
+        self.assertEqual([(e["hex"], e["kind"], e["runway"]) for e in log], [("a", "departure", "25C"), ("c", "landing", "25L")])
+        self.assertEqual(log[0]["flight"], "LH 1")
+        # The same take-off seen again in the climb is not a second event.
+        later = datetime(2026, 12, 14, 9, 1, tzinfo=UTC)
+        log = aircraft.record_events([self.row("a", "initial_climb", "departure", "2026-12-14T09:00:50Z")], events, later)
+        self.assertEqual(len(log), 2)
+        # Three hours later both have dropped out.
+        log = aircraft.record_events([], events, datetime(2026, 12, 14, 12, 5, tzinfo=UTC))
+        self.assertEqual(log, [])
+
+    def test_fra_related(self):
+        base = {"on_ground": False, "board_flight": None, "runway_observation": None}
+        self.assertTrue(aircraft.fra_related({**base, "latitude": 50.035, "longitude": 8.55, "on_ground": True, "altitude_ft": None, "distance_nm": 1}))
+        self.assertTrue(aircraft.fra_related({**base, "latitude": 50.2, "longitude": 8.9, "altitude_ft": 5000, "distance_nm": 18}))
+        self.assertFalse(aircraft.fra_related({**base, "latitude": 50.2, "longitude": 8.9, "altitude_ft": 36000, "distance_nm": 18}))
+        self.assertFalse(aircraft.fra_related({**base, "latitude": 49.95, "longitude": 8.64, "on_ground": True, "altitude_ft": None, "distance_nm": 5}))
+        self.assertTrue(aircraft.fra_related({**base, "latitude": 51.0, "longitude": 9.0, "altitude_ft": 30000, "distance_nm": 59,
+                                              "board_flight": {"number": "LH 1"}}))
+
+
 if __name__ == "__main__":
     unittest.main()
