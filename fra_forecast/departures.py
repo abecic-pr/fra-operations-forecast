@@ -37,7 +37,7 @@ def normalize_flight(raw, fetched_at, flighttype="departures"):
     return {
         "flight_id": raw["id"], "flight_number": raw["fnr"],
         "codeshares": raw.get("cs", []), "airline": raw.get("alname"),
-        "aircraft_type": raw.get("ac"), "destination_iata": raw.get("iata"),
+        "aircraft_type": raw.get("ac"), "registration": raw.get("reg") or None, "destination_iata": raw.get("iata"),
         "destination": raw.get("apname"), "terminal": raw.get("terminal"),
         "gate": raw.get("gate"), "status": raw.get("status") or "unknown",
         "scheduled_departure_at": scheduled, "estimated_departure_at": estimated,

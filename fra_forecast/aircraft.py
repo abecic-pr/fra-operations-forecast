@@ -1,14 +1,17 @@
-"""Live aircraft positions around FRA from adsb.lol (open ADS-B data, ODbL), matched to the board by callsign.
+"""Live aircraft positions around FRA from adsb.lol (open ADS-B data, ODbL), matched to the board.
 
-Positions are observations, not runway assignments: nothing here infers a runway, a movement
-time or a flight from a position. A board flight is attached only when the ADS-B callsign is
-exactly the flight number in ICAO form (for example ``ETD124`` and ``EY 124``).
+Positions are observations. A board flight is attached when the ADS-B registration equals the
+board's registration, or else when the callsign is exactly the flight number in ICAO form (for
+example ``ETD124`` and ``EY 124``). The runway in ``runway_observation`` is read from the aircraft's
+own ADS-B position and track (on the runway, on final or in the initial climb, aligned with it);
+it is never inferred from the airport-wide operating direction or the schedule.
 """
 from datetime import datetime, timedelta
 import json
 from pathlib import Path
 import re
 import threading
+import math
 import time
 
 from .domain import UTC, iso
@@ -39,32 +42,125 @@ def _key(prefix, number):
     return prefix + str(int(number))
 
 
+def _movement(flight):
+    when = flight.get("estimated_at") or flight.get("scheduled_at")
+    return {"id": flight["id"], "number": flight["number"], "operation": flight["operation"],
+            "airport": flight.get("airport"), "at": when, "time_basis": flight.get("time_basis")}
+
+
+def registration_key(value):
+    """'D-AIRY', 'DAIRY' and 'd-airy ' are the same aircraft."""
+    key = re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+    return key or None
+
+
 def board_index(traffic):
-    """ICAO callsign → board flight, only for flights whose number has a known airline designator."""
-    index = {}
+    """Callsign and registration → board movements. Callsigns only for known airline designators."""
+    index = {"callsign": {}, "registration": {}}
     for flight in (traffic or {}).get("flights", []):
+        row = _movement(flight)
+        reg = registration_key(flight.get("registration"))
+        if reg:
+            index["registration"].setdefault(reg, []).append(row)
         match = re.fullmatch(r"([A-Z0-9]{2,3}) ?0*(\d{1,4})", str(flight.get("number", "")).strip())
         if not match or match.group(1) not in AIRLINES:
             continue
-        key = _key(AIRLINES[match.group(1)], match.group(2))
-        when = flight.get("estimated_at") or flight.get("scheduled_at")
         # Several days can repeat a flight number: keep the movement closest to now (resolved in match()).
-        index.setdefault(key, []).append({"id": flight["id"], "number": flight["number"], "operation": flight["operation"],
-                                          "airport": flight.get("airport"), "at": when,
-                                          "time_basis": flight.get("time_basis")})
+        index["callsign"].setdefault(_key(AIRLINES[match.group(1)], match.group(2)), []).append(row)
     return index
 
 
-def match(callsign, index, now):
+def _time(row):
+    return datetime.fromisoformat(row["at"].replace("Z", "+00:00")) if row.get("at") else None
+
+
+# Board time window (minutes from now) in which a movement can belong to an aircraft in this state.
+# Departed and landed flights leave the board, so an aircraft never matches a later rotation.
+WINDOWS = {
+    ("ground", "departure"): (-60, 240), ("ground", "landing"): (-90, 10),
+    ("air", "landing"): (-60, 90), ("air", "departure"): (-90, 30),
+}
+
+
+def _nearest(rows, now, on_ground, movement):
+    near = []
+    for r in rows or []:
+        at = _time(r)
+        if at is None or (movement and r["operation"] != movement):
+            continue
+        low, high = WINDOWS[("ground" if on_ground else "air", r["operation"])]
+        if timedelta(minutes=low) <= at - now <= timedelta(minutes=high):
+            near.append(r)
+    return min(near, key=lambda r: abs(_time(r) - now)) if near else None
+
+
+def match(callsign, index, now, registration=None, movement=None, on_ground=False):
+    """Board movement for an aircraft: registration first, then the exact callsign.
+
+    One registration flies in and out again, so an aircraft that is clearly landing or departing
+    (``movement``) only matches a movement of that kind, and only within its time window.
+    """
+    if "callsign" not in index:  # older single-level index
+        index = {"callsign": index, "registration": {}}
+    reg = registration_key(registration)
+    by_reg = _nearest(index["registration"].get(reg), now, on_ground, movement) if reg else None
+    if by_reg:
+        return {**by_reg, "matched_by": "registration"}
     found = re.fullmatch(r"([A-Z]{3})0*(\d{1,4})", callsign or "")
-    if not found:
+    by_call = _nearest(index["callsign"].get(_key(found.group(1), found.group(2))), now, on_ground, movement) if found else None
+    return {**by_call, "matched_by": "callsign"} if by_call else None
+
+
+# Runway centre lines from OpenStreetMap (public/data/frankfurt-airport.geojson), west/north end first.
+# Moving from the first end to the second uses the first designator.
+RUNWAYS = [
+    ("07L", "25R", (8.4970691, 50.0370487), (8.5337095, 50.0458210)),
+    ("07C", "25C", (8.5346331, 50.0326125), (8.5869854, 50.0451254)),
+    ("07R", "25L", (8.5341842, 50.0275454), (8.5865355, 50.0400544)),
+    ("18", None, (8.5259368, 50.0341605), (8.5263057, 49.9984866)),
+]
+_LAT0 = math.radians(FRA[0])
+
+
+def _xy(lon, lat):
+    return ((lon - FRA[1]) * 111_320 * math.cos(_LAT0), (lat - FRA[0]) * 110_540)
+
+
+def runway_observation(lat, lon, track, ground_speed, altitude, on_ground, vertical_rate, operation=None):
+    """The runway an aircraft is using right now, from its own position and track, or None.
+
+    Rolling on it (≥ 40 kt, aligned within 20°), on the extended centre line up to 15 km before it
+    below 4,500 ft and not climbing, or up to 12 km beyond it below 6,000 ft and not descending.
+    Among parallel runways the nearest centre line wins.
+    """
+    if track is None or ground_speed is None or ground_speed < 40:
         return None
-    rows = index.get(_key(found.group(1), found.group(2)))
-    if not rows:
-        return None
-    # Only a movement within ±6 h of now can be this airborne or taxiing aircraft.
-    near = [r for r in rows if r["at"] and abs(datetime.fromisoformat(r["at"].replace("Z", "+00:00")) - now) <= timedelta(hours=6)]
-    return min(near, key=lambda r: abs(datetime.fromisoformat(r["at"].replace("Z", "+00:00")) - now)) if near else None
+    px, py = _xy(lon, lat)
+    best = None
+    for first, second, a, b in RUNWAYS:
+        for start, end, name in ((a, b, first), (b, a, second)):
+            if name is None:
+                continue
+            (sx, sy), (ex, ey) = _xy(*start), _xy(*end)
+            length = math.hypot(ex - sx, ey - sy)
+            ux, uy = (ex - sx) / length, (ey - sy) / length
+            heading = math.degrees(math.atan2(ux, uy)) % 360
+            if abs((track - heading + 180) % 360 - 180) > (20 if on_ground else 15):
+                continue
+            along, cross = (px - sx) * ux + (py - sy) * uy, abs((px - sx) * uy - (py - sy) * ux)
+            alt = 0 if on_ground else altitude
+            if -150 <= along <= length + 150 and cross <= 90 and (on_ground or (alt is not None and alt <= 1200)):
+                movement = operation or ("departure" if (vertical_rate or 0) > 200 else "landing" if (vertical_rate or 0) < -200 else None)
+                phase = "takeoff_roll" if movement == "departure" else "landing_roll" if movement == "landing" else "on_runway"
+            elif -15_000 <= along < -150 and cross <= 150 + 0.05 * -along and alt is not None and alt <= 4500 and (vertical_rate or 0) <= 500:
+                movement, phase = "landing", "final_approach"
+            elif length + 150 < along <= length + 12_000 and cross <= 200 + 0.08 * (along - length) and alt is not None and alt <= 6000 and (vertical_rate or 0) >= 0:
+                movement, phase = "departure", "initial_climb"
+            else:
+                continue
+            if best is None or cross < best[0]:
+                best = (cross, {"runway": name, "phase": phase, "movement": movement, "basis": "adsb_position_and_track"})
+    return best[1] if best else None
 
 
 def parse(payload, fetched_at, index, now):
@@ -89,13 +185,19 @@ def parse(payload, fetched_at, index, now):
             "track_deg": round(track, 1) if isinstance(track, (int, float)) else None,
             "vertical_rate_fpm": ac.get("baro_rate") if isinstance(ac.get("baro_rate"), (int, float)) else None,
             "observed_at": iso(base - timedelta(seconds=seen)),
-            "board_flight": match(callsign, index, now),
         })
+        row = rows[-1]
+        state = (row["track_deg"], row["ground_speed_kt"], row["altitude_ft"], row["on_ground"], row["vertical_rate_fpm"])
+        seen_runway = runway_observation(lat, lon, *state)
+        rate = row["vertical_rate_fpm"] or 0
+        movement = (seen_runway or {}).get("movement") or (None if row["on_ground"] else "landing" if rate < -300 else "departure" if rate > 300 else None)
+        row["board_flight"] = match(callsign, index, now, ac.get("r"), movement, row["on_ground"])
+        row["runway_observation"] = runway_observation(lat, lon, *state, (row["board_flight"] or {}).get("operation")) if row["board_flight"] else seen_runway
     rows.sort(key=lambda r: (r["board_flight"] is None, r["callsign"] or "~"))
     return rows
 
 
-def snapshot(data_dir, fetch, now=None, max_age=10):
+def snapshot(data_dir, fetch, now=None, max_age=4):
     """Cached live snapshot; fetch() returns the raw response bytes. Failures are reported, not hidden."""
     with _lock:
         if _cache["value"] is not None and time.monotonic() - _cache["at"] < max_age:
@@ -115,8 +217,8 @@ def snapshot(data_dir, fetch, now=None, max_age=10):
                  "radius_nm": RADIUS_NM, "board_generated_at": (traffic or {}).get("generated_at"),
                  "aircraft": rows,
                  "limitations": ["ADS-B coverage is volunteer-fed and can miss aircraft.",
-                                 "Board match only by exact callsign = flight number; many Lufthansa callsigns differ and stay unmatched.",
-                                 "Positions are not runway assignments."]}
+                                 "Board match by registration, else by exact callsign = flight number; aircraft without either stay unmatched.",
+                                 "runway_observation is read from the aircraft's ADS-B position and track at that moment; it is not an assignment and is missing whenever coverage is."]}
         if source["status"] == "available":
             _cache.update(at=time.monotonic(), value=value)
         return value

@@ -1044,3 +1044,10 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
   .ov-map-legend { display:none; }
 }
 .ov-chart .ov-chart-note { font-size:13px; fill:#4a5470; }
+.air-traffic-runways { display:grid; grid-template-columns:1fr 1fr; gap:4px 12px; font-size:12px; padding:8px 10px; border-radius:10px; background:#ffffff10; }
+.air-traffic-runways span { display:flex; flex-direction:column; gap:2px; }
+.air-traffic-runways b { font-size:10px; font-weight:650; text-transform:uppercase; letter-spacing:.04em; }
+.air-traffic-runways small { grid-column:1/-1; font-size:9px; color:#c7d5ce; }
+.air-traffic-rwy { font-size:10px; font-weight:700; padding:1px 5px; border-radius:5px; background:#e7f36d; color:#12201d; }
+.air-traffic-missing { margin:0 4px 8px; font-size:10px; line-height:1.4; color:#ffd9b8; }
+.leaflet-tooltip.live-plane-label.is-selected { background:#e7f36d; color:#12201d; }
