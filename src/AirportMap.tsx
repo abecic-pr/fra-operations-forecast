@@ -8,7 +8,7 @@ import {AircraftLayer, RunwayTrafficSummary, ParallelForecast, type TrafficContr
 import WindLayer from './WindLayer';
 import WindSpeedLayer from './WindSpeedLayer';
 import SnowLayer, { RadarSplit, SnowLegend, useWinter } from './SnowLayer';
-import { AircraftPositions, TrafficPanel, scoped, useAircraft, type Aircraft } from './AirTraffic';
+import { AircraftPositions, RunwayTimeline, RunwayUseLayer, TrafficPanel, scoped, useAircraft, type Aircraft, type TrafficFilter } from './AirTraffic';
 import { ObservationLayer } from './WinterLayers';
 import WindForecast from './WindForecast';
 import WindVectors from './WindVectors';
@@ -19,10 +19,10 @@ import 'leaflet/dist/leaflet.css';
 type AirportProperties = { aeroway: string; ref?: string; name?: string; osmUrl: string };
 const airportBounds: L.LatLngBoundsExpression = [[49.996,8.505],[50.054,8.595]];
 // Airport with all four runways filling the free map area while traffic is shown.
-const approachBounds: L.LatLngBoundsExpression = [[49.995,8.49],[50.055,8.61]];
-function fitRunway(map: L.Map, bounds: L.LatLngBoundsExpression = airportBounds, left = 100) {
+const approachBounds: L.LatLngBoundsExpression = [[49.997,8.495],[50.047,8.59]];
+function fitRunway(map: L.Map, bounds: L.LatLngBoundsExpression = airportBounds, left = 100, bottom = 100, right = 540) {
   const size=map.getSize(), compact=size.x<=900;
-  map.fitBounds(bounds,{paddingTopLeft:[compact?70:left,90],paddingBottomRight:[compact?40:Math.min(540,size.x*.4),compact?size.y*.56:100],maxZoom:15,animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches,duration:.45});
+  map.fitBounds(bounds,{paddingTopLeft:[compact?70:left,90],paddingBottomRight:[compact?40:Math.min(right,size.x*.4),compact?size.y*.56:bottom],maxZoom:15,animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches,duration:.45});
 }
 export default function AirportMap({onBack,traffic,focus,onFocus,planning,...view}:WindView&{planning:PlanningControl;onBack:()=>void;traffic:TrafficControl;focus:'runway18'|'airport';onFocus:(value:'runway18'|'airport')=>void}) {
   const {dataset,hour}=view;
@@ -36,13 +36,15 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
   const winter=useWinter(showSnow,dataset.generatedAt);
   const [showTraffic,setShowTraffic]=useState(false),[selectedAircraft,setSelectedAircraft]=useState<string|null>(null);
   const aircraft=useAircraft(showTraffic);
-  const [scope,setScope]=useState<'fra'|'all'>('fra');
+  const [scope,setScope]=useState<'fra'|'all'>('fra'),[filter,setFilter]=useState<TrafficFilter>('all');
   const shownAircraft=useMemo(()=>scoped(aircraft.data,scope),[aircraft.data,scope]);
   const [split,setSplit]=useState(50),[showObs,setShowObs]=useState(false);
   const observations=useWinter(showObs&&!showSnow,dataset.generatedAt);
   const selectAircraft=useCallback((hex:string)=>setSelectedAircraft(current=>current===hex?null:hex),[]);
   const focusAircraft=useCallback((a:Aircraft)=>{setSelectedAircraft(a.hex);map.current?.flyTo([a.latitude,a.longitude],Math.max(map.current.getZoom(),11),{duration:.6});},[]);
-  function toggleTraffic(next:boolean){setShowTraffic(next);setSelectedAircraft(null);if(next&&map.current)fitRunway(map.current,approachBounds,460);}  // 460: room for the traffic panel
+  const windBeforeTraffic=useRef(true);
+  // The wind overlay tints the whole map; it is switched off while traffic is shown (the button brings it back) and restored afterwards.
+  function toggleTraffic(next:boolean){if(next===showTraffic)return;if(next){windBeforeTraffic.current=windEnabled;setWindEnabled(false);}else setWindEnabled(windBeforeTraffic.current);setShowTraffic(next);setSelectedAircraft(null);if(next&&map.current)fitRunway(map.current,approachBounds,430,200,410);}  // room for the traffic panel (left) and the runway timeline (bottom)
   function dragSplit(event:ReactPointerEvent<HTMLDivElement>){
     const host=(event.currentTarget.parentElement as HTMLElement).getBoundingClientRect(),stacked=host.width<=900;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -75,7 +77,7 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
     const tile=L.tileLayer(basemap==='satellite'?'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}':'https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:basemap==='satellite'?'Imagery &copy; Esri, Vantor, Earthstar Geographics, GIS User Community':''}).on('tileerror',()=>setTileError(true)).addTo(mapInstance);
     return()=>{tile.remove();tile.off();};
   },[mapInstance,basemap]);
-  useEffect(()=>{if(!map.current||status!=='ready')return;for(const [layer,enabled]of [[runway.current,showRunway],[parallel.current,showRunway&&focus==='airport'],[boundary.current,showBoundary]] as const){if(layer){if(enabled)layer.addTo(map.current);else layer.remove();}}},[showRunway,showBoundary,status,focus]);
+  useEffect(()=>{if(!map.current||status!=='ready')return;for(const [layer,enabled]of [[runway.current,showRunway&&!showTraffic],[parallel.current,showRunway&&focus==='airport'&&!showTraffic],[boundary.current,showBoundary]] as const){if(layer){if(enabled)layer.addTo(map.current);else layer.remove();}}},[showRunway,showBoundary,status,focus,showTraffic]);
   const windows=forecastWindows(dataset,view.now??Date.now()).windows;
   const selectedRisk=windows.find(w=>w.id===planning.selected)??windows.find(w=>w.kind==='restricted')??windows[0]??null;
   const proposedEnds=flightReviews(dataset,planning.board,selectedRisk,view.now??Date.now()).filter(r=>planning.proposals.includes(r.flight.id)&&r.candidate).map(r=>r.candidate).join(',');
@@ -101,10 +103,11 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
     <WindSpeedLayer map={mapInstance} frame={frame} enabled={showWindSpeed} measured={hour===0&&Boolean(dataset.currentObservation)}/>
     <SnowLayer map={mapInstance} data={winter.data} frame={frame} enabled={showSnow} cells={false}/>
     <ObservationLayer map={mapInstance} data={showSnow?winter.data:observations.data} enabled={showObs}/>
-    <AirportDirectionLayer map={mapInstance} view={view}/>
+    {!showTraffic&&<AirportDirectionLayer map={mapInstance} view={view}/>}
     {focus==='airport'&&<AircraftLayer map={mapInstance} traffic={traffic}/>}
-    <WindVectors map={mapInstance} frame={frame}/>
-    {showTraffic&&<AircraftPositions map={mapInstance} data={shownAircraft} selected={selectedAircraft} onSelect={selectAircraft} now={traffic.now} runways={aircraft.runways}/>}
+    {!showTraffic&&<WindVectors map={mapInstance} frame={frame}/>}
+    {showTraffic&&<RunwayUseLayer map={mapInstance} events={aircraft.events} now={traffic.now} filter={filter}/>}
+    {showTraffic&&<AircraftPositions map={mapInstance} data={shownAircraft} selected={selectedAircraft} onSelect={selectAircraft} now={traffic.now} runways={aircraft.runways} filter={filter}/>}
     <div className="map-vignette"/>
     <section className="glass map-direction-badge"><DirectionBadge view={view}/><div className="aircraft-key"><span className="arrival-key">Landing</span><span className="departure-key">Departure</span></div><small>Aircraft travel · 18 always south · configuration only</small></section>
     <button className="glass back-button" onClick={onBack}><Icon name="back" size={19}/>Dashboard</button>
@@ -112,7 +115,8 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
     <section id="layer-options" className="glass layer-popover" data-open={showLayers} aria-hidden={!showLayers} inert={!showLayers}><div className="popover-heading"><h2>Map layers</h2><button aria-label="Close map layers" onClick={()=>setShowLayers(false)}><Icon name="close" size={17}/></button></div><div className="segmented"><button className={basemap==='satellite'?'is-active':''} aria-pressed={basemap==='satellite'} onClick={()=>setBasemap('satellite')}>Satellite</button><button className={basemap==='street'?'is-active':''} aria-pressed={basemap==='street'} onClick={()=>setBasemap('street')}>Street map</button></div><div className="layer-options"><label>Wind speed & flow<input type="checkbox" checked={windEnabled} onChange={e=>setWindEnabled(e.target.checked)}/></label><label>Wind speed at airport<input type="checkbox" checked={showWindSpeed} onChange={e=>setShowWindSpeed(e.target.checked)}/></label><label>Air traffic (live)<input type="checkbox" checked={showTraffic} onChange={e=>toggleTraffic(e.target.checked)}/></label><label>Observations (METAR · DWD)<input type="checkbox" checked={showObs} onChange={e=>setShowObs(e.target.checked)}/></label><label>Snow radar & winter service<input type="checkbox" checked={showSnow} onChange={e=>setShowSnow(e.target.checked)}/></label><label>Animate wind<input type="checkbox" checked={animated} onChange={e=>setAnimated(e.target.checked)}/></label><label>Runway highlights<input type="checkbox" checked={showRunway} onChange={e=>setShowRunway(e.target.checked)}/></label><label>Airport boundary<input type="checkbox" checked={showBoundary} onChange={e=>setShowBoundary(e.target.checked)}/></label></div><p>{dataset.mode==='demo'?'Synthetic spatial field for design review.':dataset.source} Runway highlight identifies location.</p></section>
     <section className="glass wind-legend" aria-label="Wind layer legend"><div className="wind-legend-heading"><Icon name="wind" size={18}/><strong>Wind speed</strong><span className="wind-mode">{dataset.mode==='demo'?'Demo':'Airport'}</span><span>kt</span></div><div className="wind-scale"/><div className="wind-scale-labels"><span>0</span><span>10</span><span>20</span><span>30</span><span>40+</span></div><p>{speed===null?'Wind unavailable':`${speed.toFixed(1)} kt · from ${Math.round(from!)}°T`}<span>{formatUtc(frame.validTime)} UTC</span></p><small>{windEnabled?'Particles travel with the wind':'Wind layer hidden'}</small></section>
     {showSnow&&<SnowLegend data={winter.data} error={winter.error} frame={frame}/>}
-    {showTraffic&&<TrafficPanel board={traffic.preview?null:traffic.board} failed={traffic.failed} data={shownAircraft} error={aircraft.error} events={aircraft.events} scope={scope} onScope={setScope} total={aircraft.data?.aircraft.length} now={traffic.now} selected={selectedAircraft} onSelect={focusAircraft} onClose={()=>toggleTraffic(false)} runways={aircraft.runways}/>}
+    {showTraffic&&<TrafficPanel board={traffic.preview?null:traffic.board} failed={traffic.failed} data={shownAircraft} error={aircraft.error} events={aircraft.events} scope={scope} onScope={setScope} total={aircraft.data?.aircraft.length} now={traffic.now} selected={selectedAircraft} onSelect={focusAircraft} onClose={()=>toggleTraffic(false)} runways={aircraft.runways} filter={filter} onFilter={setFilter} onPickEvent={selectAircraft}/>}
+    {showTraffic&&!showSnow&&<RunwayTimeline events={aircraft.events} now={traffic.now} filter={filter} selected={selectedAircraft} onPick={selectAircraft}/>}
     {showSnow&&<RadarSplit data={winter.data} error={winter.error} validTime={frame.validTime} onClose={()=>setShowSnow(false)}/>}
     {showSnow&&<div className="split-handle" role="separator" aria-orientation="vertical" aria-label="Resize split view" aria-valuemin={22} aria-valuemax={78} aria-valuenow={split} tabIndex={0} onPointerDown={dragSplit} onDoubleClick={()=>setSplit(50)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowUp')setSplit(v=>Math.min(78,v+4));if(e.key==='ArrowRight'||e.key==='ArrowDown')setSplit(v=>Math.max(22,v-4));}}><span/></div>}
     <div className={`map-inspector ${focus==='airport'?'traffic-inspector':'primary-inspector'}`}>

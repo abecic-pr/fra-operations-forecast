@@ -1087,3 +1087,79 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .wind-vectors .wind-vector-label { font: 650 13px Inter, system-ui, sans-serif; fill:#fff; paint-order:stroke; stroke:#0b1630; stroke-width:4px; stroke-linejoin:round; }
 .wind-vectors .wind-vector-label tspan { paint-order:stroke; }
 .wind-vectors .wind-vector-label.is-zero { font-weight:500; font-size:12px; fill:#dfe7ef; }
+
+/* Air traffic on the map: canvas design "Map View · Flugverkehr" (Dec 2026). Panel left, runway timeline bottom, Runway 18 stays on the right. */
+.air-traffic-panel { gap: 12px; padding: 16px 14px 12px; border-radius: 22px; }
+.air-traffic-panel header { padding: 0 4px; }
+.air-traffic-panel h2 { font-size: 17px; letter-spacing: -.02em; }
+.air-traffic-panel header button { margin-left: 0; }
+.air-traffic-live-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; border: 1px solid #36c46b70; color: #9ff0bd; background: #36c46b1f; border-radius: 999px; padding: 3px 8px; }
+.air-traffic-live-chip i { width: 6px; height: 6px; border-radius: 50%; background: #36c46b; }
+.air-traffic-clock { margin-left: auto; font-size: 11px; color: #c7d5ce; font-variant-numeric: tabular-nums; }
+.air-traffic-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0 4px; }
+.air-traffic-kpis div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.air-traffic-kpis div + div { padding-left: 12px; border-left: 1px solid #ffffff21; }
+.air-traffic-kpis div:not(:last-child) { padding-right: 8px; }
+.air-traffic-kpis dt { font-size: 10.5px; color: #c1cec7; display: flex; gap: 5px; align-items: center; }
+.air-traffic-kpis dt span { font-weight: 700; }
+.air-traffic-kpis dd { margin: 0; font-size: 24px; font-weight: 450; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.air-traffic-kpis small { font-size: 10px; color: #acbeb4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.air-traffic-chips { display: flex; gap: 5px; padding: 0 2px; }
+.air-traffic-chips button { display: flex; align-items: center; gap: 6px; border: 1px solid #ffffff30; border-radius: 999px; padding: 5px 11px; font: inherit; font-size: 11px; cursor: pointer; background: transparent; color: #fff; }
+.air-traffic-chips button.is-active { background: #ffffff1f; border-color: #ffffff55; }
+.air-traffic-chips i { width: 8px; height: 8px; border-radius: 50%; }
+.air-traffic-now h3 { margin: 0; padding: 0 4px 4px; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; }
+.air-traffic-now h3 small { font-size: 10.5px; font-weight: 400; color: #acbeb4; }
+.air-traffic-now .air-traffic-list { flex: none; max-height: 150px; }
+.air-traffic-panel .air-traffic-list li { border-bottom: 0; }
+.air-traffic-panel .air-traffic-list li.is-dim { opacity: .35; }
+.air-traffic-panel .air-traffic-list button { grid-template-columns: 46px minmax(0,1fr) auto; gap: 10px; padding: 8px 10px; border-radius: 11px; }
+.air-traffic-panel .air-traffic-flight strong { font-size: 12.5px; font-weight: 600; }
+.air-traffic-panel .air-traffic-flight em { font-size: 11px; color: #c7d5ce; }
+.air-traffic-panel .air-traffic-flight em.is-muted { color: #acbeb4; }
+.air-traffic-panel .air-traffic-tabs { gap: 16px; padding: 4px 4px 0; border-bottom: 0; border-top: 1px solid #ffffff20; align-items: center; }
+.air-traffic-panel .air-traffic-tabs button { flex: none; font-size: 12.5px; padding: 9px 0 7px; }
+.air-traffic-panel .air-traffic-tabs small { margin-left: auto; font-size: 10.5px; color: #acbeb4; }
+.air-traffic-panel .air-traffic-list.air-traffic-log, .air-traffic-panel .air-traffic-tabs + .air-traffic-list { margin-top: -6px; }
+.air-traffic-panel .air-traffic-note { padding: 6px 4px 0; border-top: 1px solid #ffffff20; font-size: 10.5px; }
+.air-traffic-panel .air-traffic-note summary { font-size: 11px; color: #d6e0db; cursor: pointer; }
+.air-traffic-rwy[data-kind] { font-size: 11.5px; padding: 4px 7px; border-radius: 7px; min-width: 22px; text-align: center; }
+.air-traffic-rwy[data-kind=departure] { background: #ffb68824; color: #ffb688; }
+.air-traffic-rwy[data-kind=landing] { background: #63d6ff24; color: #63d6ff; }
+.air-traffic-rwy.is-big[data-kind] { font-size: 13px; padding: 5px 0; border-radius: 8px; }
+.live-plane.is-dim { opacity: .25; }
+.leaflet-tooltip.runway-use-label { background: #293a37e0; color: #d6e0db; border: 1px solid #ffffff50; border-radius: 7px; padding: 4px 8px; font-size: 11px; font-weight: 600; box-shadow: none; white-space: nowrap; }
+.leaflet-tooltip.runway-use-label::before { display: none; }
+.leaflet-tooltip.runway-use-label.is-departure { color: #ffb688; border-color: #ffb68890; }
+.leaflet-tooltip.runway-use-label.is-landing { color: #63d6ff; border-color: #63d6ff90; }
+.leaflet-tooltip.runway-use-label.is-dim { opacity: .4 !important; }
+.runway-flow svg { width: 16px; height: 16px; overflow: visible; }
+.runway-flow path { fill: none; stroke: #0b1630; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.runway-timeline { position: absolute; z-index: 6; left: 398px; right: 382px; bottom: 20px; padding: 12px 16px 8px; border-radius: 20px; max-width: 720px; }
+.runway-timeline h3 { margin: 0; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.runway-timeline h3 small { font-size: 10.5px; font-weight: 400; color: #acbeb4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.runway-timeline svg { display: block; width: 100%; height: auto; margin-top: 4px; }
+.runway-timeline .lane { stroke: #ffffff1f; }
+.runway-timeline .gap { fill: #ffffff0d; }
+.runway-timeline .rwy { font-size: 11px; font-weight: 700; }
+.runway-timeline .muted { font-size: 9.5px; fill: #acbeb4; }
+.runway-timeline .now { stroke: #e7f36d; stroke-width: 1.2; stroke-dasharray: 3 3; }
+.runway-timeline .now-label { font-size: 9.5px; font-weight: 700; fill: #e7f36d; }
+.runway-timeline .mark { stroke: #0b1630; stroke-width: 1.5; }
+.runway-timeline .mark-label { font-size: 9.5px; font-weight: 700; fill: #fff; }
+@media (min-width: 901px) {
+  .has-traffic .air-traffic-panel { top: 118px; left: 26px; bottom: 20px; width: 360px; max-height: none; }
+  .has-traffic .wind-legend { display: none; }
+  .has-traffic .map-direction-badge .aircraft-key, .has-traffic .map-direction-badge > small { display: none; }
+  .has-traffic .map-tools { flex-direction: row; top: 20px; left: auto; right: 382px; }
+  .has-traffic .map-tools .tool-divider { width: 1px; height: auto; margin: 9px 3px; }
+  .has-traffic .layer-popover { left: auto; right: 382px; top: 76px; transform-origin: top right; }
+}
+@media (min-width: 1600px) { .has-traffic .map-tools, .has-traffic .layer-popover { right: 426px; } .runway-timeline { right: 426px; } }
+@media (max-width: 1100px) and (min-width: 901px) { .has-traffic .map-tools, .has-traffic .layer-popover { right: 362px; } .runway-timeline { right: 362px; } }
+@media (max-width: 1279px) and (min-width: 901px) {
+  .has-traffic .map-tools { flex-direction: column; top: 118px; right: auto; left: 398px; }
+  .has-traffic .map-tools .tool-divider { width: auto; height: 1px; margin: 3px 9px; }
+  .has-traffic .layer-popover { right: auto; left: 460px; top: 118px; }
+}
+@media (max-width: 1279px) { .runway-timeline { display: none; } } /* too narrow beside both panels; the log in the panel has the same movements */

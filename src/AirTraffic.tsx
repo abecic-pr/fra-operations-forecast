@@ -63,7 +63,7 @@ const altitude = (a: Aircraft) => a.on_ground ? 'Ground' : a.altitude_ft === nul
 const fresh = (a: Aircraft, now: number) => now - Date.parse(a.observed_at) <= MAX_AGE;
 
 /** Plane markers on a map; colour from the matched board movement, grey when unmatched. Markers persist and glide between polls. */
-export function AircraftPositions({ map, data, selected, onSelect, now, runways }: { map: L.Map | null; data: AircraftData | null; selected: string | null; onSelect: (hex: string) => void; now: number; runways?: RunwayMemory }) {
+export function AircraftPositions({ map, data, selected, onSelect, now, runways, filter = 'all' }: { map: L.Map | null; data: AircraftData | null; selected: string | null; onSelect: (hex: string) => void; now: number; runways?: RunwayMemory; filter?: TrafficFilter }) {
   const markers = useRef(new Map<string, { marker: L.Marker; aircraft: Aircraft }>()), group = useRef<L.LayerGroup | null>(null);
   useEffect(() => {
     if (!map) return;
@@ -78,7 +78,8 @@ export function AircraftPositions({ map, data, selected, onSelect, now, runways 
       if (!fresh(a, Date.now())) continue;
       current.add(a.hex);
       const color = COLOR[a.board_flight?.operation ?? 'none'], active = a.hex === selected, seen = runwayText(runways?.get(a.hex));
-      const icon = L.divIcon({ className: `live-plane${active ? ' is-selected' : ''}${a.on_ground ? ' is-ground' : ''}`, iconSize: [26, 26], iconAnchor: [13, 13],
+      const dim = filter !== 'all' && movementOf(a) !== filter;
+      const icon = L.divIcon({ className: `live-plane${active ? ' is-selected' : ''}${a.on_ground ? ' is-ground' : ''}${dim ? ' is-dim' : ''}`, iconSize: [26, 26], iconAnchor: [13, 13],
         html: `<svg viewBox="0 0 24 24" style="transform:rotate(${a.track_deg ?? 0}deg)"><path d="${PLANE}" fill="${color}"/></svg>` });
       const label = document.createElement('span');
       label.textContent = `${a.board_flight?.number ?? a.callsign ?? a.registration ?? a.hex} · ${altitude(a)}${seen ? ` · ${seen}` : ''}`;
@@ -89,71 +90,150 @@ export function AircraftPositions({ map, data, selected, onSelect, now, runways 
       if (!known) markers.current.set(a.hex, { marker, aircraft: a });
     }
     for (const [hex, item] of markers.current) if (!current.has(hex)) { item.marker.remove(); markers.current.delete(hex); }
-  }, [map, data, selected, onSelect, runways]);
+  }, [map, data, selected, onSelect, runways, filter]);
   useEffect(() => { for (const { marker, aircraft } of markers.current.values()) marker.setLatLng(advanced(aircraft, now)); }, [now, data]);
   return null;
 }
 
+export type Movement = 'landing' | 'departure';
+export type TrafficFilter = 'all' | Movement;
+const movementOf = (a: Aircraft): Movement | null => a.runway_observation?.movement ?? a.board_flight?.operation ?? null;
+/** The window for runway use, the KPIs and the timeline. */
+export const USE_WINDOW = 30 * 60_000;
+/** Physical runways, north to south, then 18. An event's runway (e.g. "25L") belongs to the pair that names it. */
+export const RUNWAY_PAIRS = ['07L/25R', '07C/25C', '07R/25L', '18'] as const;
+export const pairOf = (runway: string) => RUNWAY_PAIRS.find(p => p.split('/').includes(runway)) ?? null;
+export type RunwayUse = { pair: string; ident: string; departure: number; landing: number; kind: Movement | null };
+/** What the aircraft's own tracks showed in the last 30 min. Not an assignment and not the official runway status. */
+export function runwayUse(events: RunwayEvent[], now: number): RunwayUse[] {
+  return RUNWAY_PAIRS.map(pair => {
+    const seen = events.filter(e => pairOf(e.runway) === pair && now - Date.parse(e.seen_at) <= USE_WINDOW && Date.parse(e.seen_at) <= now + 60_000);
+    const departure = seen.filter(e => e.kind === 'departure').length, landing = seen.length - departure;
+    const tally = new Map<string, number>(); for (const e of seen) tally.set(e.runway, (tally.get(e.runway) ?? 0) + 1);
+    const ident = [...tally].sort((x, y) => y[1] - x[1])[0]?.[0] ?? pair;
+    return { pair, ident, departure, landing, kind: !seen.length ? null : departure >= landing ? 'departure' : 'landing' };
+  });
+}
+const label = (e: { flight: string | null; callsign: string | null; registration: string | null; hex: string }) => e.flight ?? e.callsign ?? e.registration ?? e.hex;
+const ARROW = { landing: '↘', departure: '↗' } as const;
+
 type Row = { flight: TrafficFlight; live: Aircraft | null };
 
-/** Upcoming board movements (next 3 h) with live position where an ADS-B callsign matches exactly. */
-export function TrafficPanel({ board, failed, data, error, now, selected, onSelect, onClose, runways, events = [], scope = 'fra', onScope, total }: { board: TrafficBoard | null; failed: boolean; data: AircraftData | null; error: string | null; now: number; selected: string | null; onSelect: (a: Aircraft) => void; onClose: () => void; runways?: RunwayMemory; events?: RunwayEvent[]; scope?: 'fra' | 'all'; onScope?: (scope: 'fra' | 'all') => void; total?: number }) {
-  const [filter, setFilter] = useState<'all' | 'landing' | 'departure'>('all'), [missing, setMissing] = useState<string | null>(null), [tab, setTab] = useState<'runways' | 'board'>('runways');
+/** Air traffic at FRA: what is at the runways now, the take-off/landing log and the board. Runways are seen on the aircraft's own track, never assignments. */
+export function TrafficPanel({ board, failed, data, error, now, selected, onSelect, onClose, runways, events = [], scope = 'fra', onScope, total, filter, onFilter, onPickEvent }: { board: TrafficBoard | null; failed: boolean; data: AircraftData | null; error: string | null; now: number; selected: string | null; onSelect: (a: Aircraft) => void; onClose: () => void; runways?: RunwayMemory; events?: RunwayEvent[]; scope?: 'fra' | 'all'; onScope?: (scope: 'fra' | 'all') => void; total?: number; filter: TrafficFilter; onFilter: (f: TrafficFilter) => void; onPickEvent: (hex: string) => void }) {
+  const [missing, setMissing] = useState<string | null>(null), [tab, setTab] = useState<'log' | 'board'>('log');
+  const shown = (k: Movement | null) => filter === 'all' || k === filter;
   const live = useMemo(() => new Map((data?.aircraft ?? []).filter(a => a.board_flight && fresh(a, now)).map(a => [a.board_flight!.id, a])), [data, now]);
   const rows: Row[] = useMemo(() => (board?.flights ?? [])
-    .filter(f => Date.parse(f.at) >= now - 30 * 60_000 && Date.parse(f.at) <= now + 3 * 3600_000 && (filter === 'all' || f.operation === filter))
+    .filter(f => Date.parse(f.at) >= now - 30 * 60_000 && Date.parse(f.at) <= now + 3 * 3600_000 && shown(f.operation))
     .map(f => ({ flight: f, live: live.get(f.id) ?? null }))
     .sort((a, b) => Number(Boolean(b.live)) - Number(Boolean(a.live)) || Date.parse(a.flight.at) - Date.parse(b.flight.at)), [board, now, filter, live]);
   const airborne = (data?.aircraft ?? []).filter(a => fresh(a, now));
   const byFlight = useMemo(() => new Map([...(runways ?? new Map() as RunwayMemory).values()].filter(r => r.flightId).map(r => [r.flightId!, r])), [runways, data]);
-  const inUse = useMemo(() => {
-    const tally: Record<'departure' | 'landing', Record<string, number>> = { departure: {}, landing: {} };
-    for (const e of events) if (now - Date.parse(e.seen_at) <= 30 * 60_000) tally[e.kind][e.runway] = (tally[e.kind][e.runway] ?? 0) + 1;
-    const list = (m: Record<string, number>) => Object.entries(m).sort((x, y) => y[1] - x[1]).map(([rwy, n]) => `${rwy} (${n})`).join(' · ') || '—';
-    return { departure: list(tally.departure), landing: list(tally.landing) };
-  }, [events, now]);
+  const use = useMemo(() => runwayUse(events, now), [events, now]);
+  const recent = events.filter(e => now - Date.parse(e.seen_at) <= USE_WINDOW);
+  const perRunway = (k: Movement) => use.filter(u => u[k]).map(u => `${u.ident} ${u[k]}`).join(' · ') || 'none seen';
+  const nextDeparture = board?.flights.filter(f => f.operation === 'departure' && Date.parse(f.at) >= now && !/cancel|departed/i.test(f.status)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))[0];
   const atRunway = airborne.filter(a => a.runway_observation).sort((x, y) => x.runway_observation!.runway.localeCompare(y.runway_observation!.runway));
   const byHex = new Map(airborne.map(a => [a.hex, a]));
-  const since = events.length ? events[events.length - 1].seen_at : data?.runway_events_since ?? null;
   const unmatched = airborne.filter(a => !a.board_flight);
-  const counts = { landing: board?.flights.filter(f => f.operation === 'landing' && Date.parse(f.at) >= now && Date.parse(f.at) <= now + 3600_000).length ?? 0, departure: board?.flights.filter(f => f.operation === 'departure' && Date.parse(f.at) >= now && Date.parse(f.at) <= now + 3600_000).length ?? 0 };
+  const fra = (total !== undefined && scope === 'fra') ? airborne.length : undefined;
+  const kpis = [
+    { kind: 'departure' as const, name: 'Departures', value: String(recent.filter(e => e.kind === 'departure').length), sub: `last 30 min · ${perRunway('departure')}` },
+    { kind: 'landing' as const, name: 'Landings', value: String(recent.filter(e => e.kind === 'landing').length), sub: `last 30 min · ${perRunway('landing')}` },
+    { kind: 'departure' as const, name: 'Next departure', value: nextDeparture ? frankfurtTime(nextDeparture.at) : '—', sub: nextDeparture ? `${nextDeparture.number} · board` : board ? 'none on the board' : 'board loading' }
+  ];
   return <section className="glass air-traffic-panel" aria-label="Air traffic">
-    <header><span aria-hidden="true" className="air-traffic-glyph">✈</span><h2>Air traffic</h2><span className="radar-split-chip">Live</span><button aria-label="Hide air traffic" onClick={onClose}>✕</button></header>
-    <div className="air-traffic-counts"><span><b style={{ color: COLOR.landing }}>{counts.landing}</b> landings</span><span><b style={{ color: COLOR.departure }}>{counts.departure}</b> departures</span><span><b>{airborne.length}</b> {scope === 'fra' ? 'FRA traffic' : 'on radar'}</span><small>next 60 min · board times</small></div>
-    <div className="segmented air-traffic-scope" role="group" aria-label="Which aircraft">{(['fra', 'all'] as const).map(v => <button key={v} className={scope === v ? 'is-active' : ''} aria-pressed={scope === v} onClick={() => onScope?.(v)}>{v === 'fra' ? 'FRA traffic' : `All airspace${total !== undefined ? ` (${total})` : ''}`}</button>)}</div>
-    <div className="air-traffic-runways" aria-label="Runways seen in use, last 30 minutes"><span><b style={{ color: COLOR.departure }}>Take-offs</b>{inUse.departure}</span><span><b style={{ color: COLOR.landing }}>Landings</b>{inUse.landing}</span><small>Runways seen on ADS-B tracks · last 30 min</small></div>
-    <div className="air-traffic-tabs" role="tablist">{(['runways', 'board'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'is-active' : ''} onClick={() => setTab(t)}>{t === 'runways' ? 'Runways' : 'Board'}</button>)}</div>
-    {tab === 'runways' ? <div className="air-traffic-log">
-      <h3>At the runways now</h3>
+    <header><span aria-hidden="true" className="air-traffic-glyph">✈</span><h2>Air traffic</h2><span className="air-traffic-live-chip"><i />Live</span><span className="air-traffic-clock">{frankfurtTime(now)}</span><button aria-label="Hide air traffic" onClick={onClose}>✕</button></header>
+    <div className="segmented air-traffic-scope" role="group" aria-label="Which aircraft">{(['fra', 'all'] as const).map(v => <button key={v} className={scope === v ? 'is-active' : ''} aria-pressed={scope === v} onClick={() => onScope?.(v)}>{v === 'fra' ? `FRA traffic${fra !== undefined ? ` (${fra})` : ''}` : `All airspace${total !== undefined ? ` (${total})` : ''}`}</button>)}</div>
+    <dl className="air-traffic-kpis">{kpis.map(k => <div key={k.name}><dt><span aria-hidden="true" style={{ color: COLOR[k.kind] }}>{ARROW[k.kind]}</span>{k.name}</dt><dd>{k.value}</dd><small title={k.sub}>{k.sub}</small></div>)}</dl>
+    <div className="air-traffic-chips" role="group" aria-label="Filter movements">{(['all', 'departure', 'landing'] as const).map(f => <button key={f} aria-pressed={filter === f} className={filter === f ? 'is-active' : ''} onClick={() => onFilter(f)}><i style={{ background: f === 'all' ? '#c7d5ce' : COLOR[f] }} />{f === 'all' ? 'All' : f === 'departure' ? 'Departures' : 'Landings'}</button>)}</div>
+    <div className="air-traffic-now">
+      <h3>At the runways now<small>on final · rolling · climbing out</small></h3>
       <ol className="air-traffic-list">
-        {atRunway.map(a => { const r = a.runway_observation!, op = r.movement ?? a.board_flight?.operation; return <li key={a.hex} className={a.hex === selected ? 'is-selected' : ''}><button onClick={() => onSelect(a)}>
-          <span className="air-traffic-rwy is-big">{r.runway}</span>
-          <span className="air-traffic-flight"><strong style={{ color: op ? COLOR[op] : undefined }}>{op === 'landing' ? '↘' : op === 'departure' ? '↗' : '·'} {a.board_flight?.number ?? a.callsign ?? a.registration ?? a.hex}</strong><em>{PHASE[r.phase]}{a.board_flight?.airport ? ` · ${a.board_flight.operation === 'landing' ? 'from' : 'to'} ${a.board_flight.airport}` : ''}</em></span>
+        {atRunway.map(a => { const r = a.runway_observation!, op = r.movement ?? a.board_flight?.operation ?? null; return <li key={a.hex} className={`${a.hex === selected ? 'is-selected' : ''}${shown(op) ? '' : ' is-dim'}`}><button onClick={() => onSelect(a)}>
+          <span className="air-traffic-rwy is-big" data-kind={op ?? undefined}>{r.runway}</span>
+          <span className="air-traffic-flight"><strong style={{ color: op ? COLOR[op] : undefined }}>{op ? ARROW[op] : '·'} {a.board_flight?.number ?? a.callsign ?? a.registration ?? a.hex}</strong><em>{PHASE[r.phase]}{a.board_flight?.airport ? ` · ${a.board_flight.operation === 'landing' ? 'from' : 'to'} ${a.board_flight.airport}` : a.aircraft_type ? ` · ${a.aircraft_type}` : ''}</em></span>
           <span className="air-traffic-live"><i />{altitude(a)}</span></button></li>; })}
-        {!atRunway.length && <li className="air-traffic-empty">{data ? 'No aircraft on a runway, on final or in the initial climb right now.' : 'Loading positions…'}</li>}
+        {!atRunway.length && <li className="air-traffic-empty">{data ? 'No aircraft on a runway, on final or climbing out right now.' : 'Loading positions…'}</li>}
       </ol>
-      <h3>Take-offs and landings{since ? <small> · since {frankfurtTime(since)}</small> : null}</h3>
-      <ol className="air-traffic-list">
-        {events.slice(0, 60).map(e => { const a = byHex.get(e.hex); return <li key={`${e.hex}-${e.kind}-${e.seen_at}`} className={a && a.hex === selected ? 'is-selected' : ''}><button onClick={() => a && onSelect(a)} disabled={!a} aria-label={`${e.kind} ${e.flight ?? e.callsign ?? e.hex} runway ${e.runway} at ${frankfurtTime(e.seen_at)}`}>
-          <span className="air-traffic-time">{frankfurtTime(e.seen_at)}<small>seen</small></span>
-          <span className="air-traffic-flight"><strong style={{ color: COLOR[e.kind] }}>{e.kind === 'landing' ? '↘' : '↗'} {e.flight ?? e.callsign ?? e.registration ?? e.hex}</strong><em>{e.airport ? `${e.kind === 'landing' ? 'from' : 'to'} ${e.airport}` : e.aircraft_type ?? 'not on the board'}</em></span>
-          <span className="air-traffic-live"><span className="air-traffic-rwy">{e.runway}</span></span></button></li>; })}
-        {!events.length && <li className="air-traffic-empty">No take-off or landing seen yet. The log fills while this view is open.</li>}
-      </ol>
-    </div> : <>
-    <div className="segmented air-traffic-filter">{(['all', 'landing', 'departure'] as const).map(f => <button key={f} className={filter === f ? 'is-active' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === 'all' ? 'All' : f === 'landing' ? 'Landings' : 'Departures'}</button>)}</div>
-    <ol className="air-traffic-list">
+    </div>
+    <div className="air-traffic-tabs" role="tablist">{(['log', 'board'] as const).map(t => <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'is-active' : ''} onClick={() => setTab(t)}>{t === 'log' ? 'Log' : 'Board'}</button>)}<small>{tab === 'log' ? (events.length ? `since ${frankfurtTime(events[events.length - 1].seen_at)}` : '') : 'passenger board times'}</small></div>
+    {tab === 'log' ? <ol className="air-traffic-list air-traffic-log">
+      {events.filter(e => shown(e.kind)).slice(0, 60).map(e => { const a = byHex.get(e.hex); return <li key={`${e.hex}-${e.kind}-${e.seen_at}`} className={e.hex === selected ? 'is-selected' : ''}><button onClick={() => a ? onSelect(a) : onPickEvent(e.hex)} aria-label={`${e.kind} ${label(e)} runway ${e.runway} at ${frankfurtTime(e.seen_at)}`}>
+        <span className="air-traffic-time">{frankfurtTime(e.seen_at)}<small>seen</small></span>
+        <span className="air-traffic-flight"><strong style={{ color: COLOR[e.kind] }}>{ARROW[e.kind]} {label(e)}</strong><em className={e.airport ? '' : 'is-muted'}>{e.airport ? `${e.kind === 'landing' ? 'from' : 'to'} ${e.airport}` : `not on the board${e.aircraft_type ? ` · ${e.aircraft_type}` : ''}`}</em></span>
+        <span className="air-traffic-rwy" data-kind={e.kind}>{e.runway}</span></button></li>; })}
+      {!events.some(e => shown(e.kind)) && <li className="air-traffic-empty">No take-off or landing seen yet. The log fills while this view is open.</li>}
+    </ol> : <ol className="air-traffic-list">
       {rows.slice(0, 40).map(({ flight, live: a }) => { const seen = byFlight.get(flight.id) ?? (a ? runways?.get(a.hex) : undefined); return <li key={flight.id} className={a && a.hex === selected ? 'is-selected' : ''}>
-        <button onClick={() => { if (a) { setMissing(null); onSelect(a); } else setMissing(missing === flight.id ? null : flight.id); }} aria-label={`${flight.number} ${flight.operation} ${flight.airport} ${frankfurtTime(flight.at)}${a ? ', show position' : ', no live position'}`}>
+        <button onClick={() => a ? onSelect(a) : setMissing(missing === flight.id ? null : flight.id)} aria-expanded={a ? undefined : missing === flight.id}>
           <span className="air-traffic-time">{frankfurtTime(flight.at)}<small>{flight.estimated ? 'est.' : 'sched.'}</small></span>
-          <span className="air-traffic-flight"><strong style={{ color: COLOR[flight.operation] }}>{flight.operation === 'landing' ? '↘' : '↗'} {flight.number}</strong><em>{flight.operation === 'landing' ? 'from' : 'to'} {flight.airport}</em></span>
-          <span className="air-traffic-live">{seen && <span className="air-traffic-rwy" title={runwayText(seen) ?? ''}>{seen.runway}</span>}{a ? <><i />{altitude(a)}</> : <small>{flight.status}</small>}</span>
+          <span className="air-traffic-flight"><strong style={{ color: COLOR[flight.operation] }}>{ARROW[flight.operation]} {flight.number}</strong><em>{flight.operation === 'landing' ? 'from' : 'to'} {flight.airport}</em></span>
+          <span className="air-traffic-live">{seen && <span className="air-traffic-rwy" data-kind={flight.operation} title={runwayText(seen) ?? ''}>{seen.runway}</span>}{a ? <><i />{altitude(a)}</> : <small>{flight.status}</small>}</span>
         </button>
         {missing === flight.id && <p className="air-traffic-missing">No live position: not yet on ADS-B (at the gate, outside 60 NM or not received), or its registration and callsign do not match the board.</p>}
       </li>; })}
       {!rows.length && <li className="air-traffic-empty">{board ? 'No board movements in the next 3 h.' : failed ? 'Flight board unavailable.' : 'Loading flight board…'}</li>}
-    </ol></>}
+    </ol>}
     {error && <p className="air-traffic-missing">{error}</p>}
-    <details className="air-traffic-note"><summary>Sources and limits</summary>Times: Fraport passenger board (Frankfurt time), not wheels-off/touchdown. Positions: ADS-B via {data?.source.name ?? 'adsb.lol'} ({data?.source.licence ?? 'ODbL'}), {data?.radius_nm ?? 60} NM, every 5 s; between updates planes move on by speed and track (at most 20 s). Linked to the board by registration, else by callsign; {unmatched.length} shown unmatched (grey). Runways: seen on the aircraft's own track, not assignments. The take-off/landing log covers only the time this view has been open (here or for another user); it is not a complete movement record.</details>
+    <details className="air-traffic-note"><summary>Sources and limits</summary>Times: Fraport passenger board (Frankfurt time), not wheels-off/touchdown. Positions: ADS-B via {data?.source.name ?? 'adsb.lol'} ({data?.source.licence ?? 'ODbL'}), {data?.radius_nm ?? 60} NM, every 5 s; between updates planes move on by speed and track (at most 20 s). Linked to the board by registration, else by callsign; {unmatched.length} shown unmatched (grey). Runways and runway colours: seen on the aircraft's own track in the last 30 min, not assignments or official status. The take-off/landing log covers only the time this view has been open (here or for another user); it is not a complete movement record.</details>
+  </section>;
+}
+
+/** Runways coloured by what the tracks showed in the last 30 min, with chevrons in the direction of travel. Replaces the runway highlight while traffic is shown. */
+export function RunwayUseLayer({ map, events, now, filter }: { map: L.Map | null; events: RunwayEvent[]; now: number; filter: TrafficFilter }) {
+  const [lines, setLines] = useState<{ ref: string; coords: L.LatLngTuple[] }[]>([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch('/data/frankfurt-airport.geojson', { signal: controller.signal }).then(r => r.json()).then((data: { features: { properties: { aeroway: string; ref?: string }; geometry: { type: string; coordinates: number[][] } }[] }) => {
+      setLines(data.features.filter(f => f.properties.aeroway === 'runway' && f.geometry.type === 'LineString' && f.properties.ref).map(f => ({ ref: f.properties.ref!, coords: f.geometry.coordinates.map(([lon, lat]) => [lat, lon] as L.LatLngTuple) })));
+    }).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  const minute = Math.floor(now / 60_000);
+  const use = useMemo(() => runwayUse(events, now), [events, minute]);
+  useEffect(() => {
+    if (!map || !lines.length) return;
+    const group = L.layerGroup().addTo(map);
+    for (const u of use) {
+      const line = lines.find(l => l.ref === u.pair); if (!line) continue;
+      const on = u.kind !== null && (filter === 'all' || filter === u.kind), color = u.kind ? COLOR[u.kind] : COLOR.none;
+      L.polyline(line.coords, { color: '#0b1630', weight: 11, opacity: .45, interactive: false }).addTo(group);
+      const path = L.polyline(line.coords, { color, weight: u.kind ? 6 : 4, opacity: on ? .95 : u.kind ? .35 : .45, dashArray: u.kind ? undefined : '6 8', interactive: false }).addTo(group);
+      const text = u.kind ? [u.departure && `${u.departure} departure${u.departure > 1 ? 's' : ''}`, u.landing && `${u.landing} landing${u.landing > 1 ? 's' : ''}`].filter(Boolean).join(' · ') : 'none seen';
+      path.bindTooltip(`${u.ident} · ${text}`, { permanent: true, direction: 'center', className: `runway-use-label${u.kind ? ` is-${u.kind}` : ''}${on || !u.kind ? '' : ' is-dim'}` });
+      if (!u.kind || !/^\d{2}/.test(u.ident)) continue;
+      // Travel direction from the runway number (×10° ≈ heading); the map is north-up.
+      const bearing = Number(u.ident.slice(0, 2)) * 10, [a, b] = [line.coords[0], line.coords[line.coords.length - 1]];
+      for (const f of [.3, .55, .8]) L.marker([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], { interactive: false, keyboard: false, icon: L.divIcon({ className: 'runway-flow', iconSize: [16, 16], iconAnchor: [8, 8], html: `<svg viewBox="-8 -8 16 16" style="transform:rotate(${bearing - 90}deg);opacity:${on ? 1 : .35}"><path d="M-3 -5 L3 0 L-3 5"/></svg>` }) }).addTo(group);
+    }
+    return () => { group.remove(); };
+  }, [map, lines, use, filter]);
+  return null;
+}
+
+/** Who took off and landed where in the last 30 min: one lane per runway, from the log. */
+export function RunwayTimeline({ events, now, filter, selected, onPick }: { events: RunwayEvent[]; now: number; filter: TrafficFilter; selected: string | null; onPick: (hex: string) => void }) {
+  const W = 560, x0 = 52, x1 = 548, start = now - USE_WINDOW;
+  const X = (t: number) => x0 + (t - start) / USE_WINDOW * (x1 - x0);
+  const use = runwayUse(events, now), Y = (i: number) => 14 + i * 23;
+  const logStart = events.length ? Date.parse(events[events.length - 1].seen_at) : now;
+  const recent = events.filter(e => Date.parse(e.seen_at) >= start && pairOf(e.runway));
+  const pick = recent.find(e => e.hex === selected);
+  const ticks = [0, 10, 20].map(m => start + m * 60_000);
+  return <section className="glass runway-timeline" aria-label="Runway use, last 30 minutes">
+    <h3>Who takes off and lands where · last 30 min<small>{pick ? `${label(pick)} · ${frankfurtTime(pick.seen_at)} · ${pick.runway}` : 'Select a movement to highlight it'}</small></h3>
+    <svg viewBox={`0 0 ${W} 112`} role="img" aria-label={`Runway timeline: ${use.map(u => `${u.ident} ${u.departure} departures, ${u.landing} landings`).join('; ')}`}>
+      {logStart > start && <><rect x={x0} y={4} width={Math.min(x1, X(logStart)) - x0} height={86} className="gap" /><text x={(x0 + Math.min(x1, X(logStart))) / 2} y={50} textAnchor="middle" className="muted">log not yet running</text></>}
+      {use.map((u, i) => <g key={u.pair}><line x1={x0} x2={x1} y1={Y(i)} y2={Y(i)} className="lane" /><text x={0} y={Y(i) + 4} className="rwy" fill={u.kind ? COLOR[u.kind] : '#acbeb4'}>{u.ident}</text></g>)}
+      {ticks.map(t => <text key={t} x={X(t)} y={106} textAnchor="middle" className="muted">{frankfurtTime(t)}</text>)}
+      <line x1={x1} x2={x1} y1={2} y2={92} className="now" /><text x={x1} y={106} textAnchor="end" className="now-label">now</text>
+      {recent.map(e => { const i = RUNWAY_PAIRS.indexOf(pairOf(e.runway)!), on = filter === 'all' || filter === e.kind, active = e.hex === selected; return <g key={`${e.hex}-${e.kind}-${e.seen_at}`} opacity={on ? 1 : .2} onClick={() => onPick(e.hex)} style={{ cursor: 'pointer' }}>
+        <title>{`${frankfurtTime(e.seen_at)} ${e.kind} ${label(e)} · ${e.runway}`}</title>
+        <circle cx={X(Date.parse(e.seen_at))} cy={Y(i)} r={active ? 6.5 : 4.5} fill={COLOR[e.kind]} className="mark" />
+        {active && <text x={X(Date.parse(e.seen_at))} y={Y(i) - 9} textAnchor="middle" className="mark-label">{label(e)}</text>}
+      </g>; })}
+    </svg>
   </section>;
 }

@@ -71,3 +71,36 @@ Philipp asked for a focus on aircraft at Fraport: when and from which runway air
 - **Limitation:** the log is held in the memory of the serverless instance and filled only while someone polls `/api/aircraft`. It is not a complete movement record. A product-grade log needs a collector that polls continuously and stores the events, for example a cron job writing to a database.
 - Aircraft whose callsign is not the board flight number and whose registration is missing from the board stay unmatched. The log then shows the callsign and type instead of the destination.
 - An aircraft airborne over the runway is classed as initial climb (departure) or final approach (landing), not as a take-off or landing roll.
+
+## Map traffic view from the canvas design (14 December 2026)
+
+Philipp's canvas artboard "Map View · Flugverkehr" is now the app's map view when air traffic is switched on (desktop, at least 901 px wide).
+
+- **Layout:**
+  - The traffic panel runs down the left side.
+  - The map tools become a row at the top right of the map.
+  - The "Who takes off and lands where · last 30 min" timeline sits at the bottom (from 1280 px wide).
+  - Runway 18 status and the wind forecast stay on the right, unchanged.
+  - The map fits the four runways between the panels.
+- **Panel:**
+  - Header with a Live chip and the Frankfurt time.
+  - FRA traffic / All airspace, with counts.
+  - Departures and landings in the last 30 min, by runway.
+  - Next departure from the board.
+  - Filter All / Departures / Landings, which also dims map planes, runway colours and timeline marks.
+  - "At the runways now", then the Log and Board tabs. Sources and limits are collapsed.
+- **Runway colours:**
+  - While traffic is shown, all four runways are coloured by what the aircraft's own tracks showed in the last 30 min: departures orange, landings light blue.
+  - A runway with no movement seen is dashed grey and labelled "none seen".
+  - Chevrons show the direction of travel, taken from the runway number.
+  - This is observed use. It is not an assignment and not official runway status.
+  - Runway 18's weather colour returns when traffic is switched off. Its weather status stays in the Runway 18 panel.
+- **Layers hidden while traffic is shown:**
+  - The operating-direction labels, which come from the configuration rule, not observation.
+  - The wind arrows.
+  - The wind overlay. It is restored when traffic is switched off and can be turned back on with its button.
+- **Timeline:**
+  - One lane per runway; marks come from the runway log.
+  - The time before the log started is shaded "log not yet running".
+  - Selecting a mark or a log row highlights that aircraft.
+- **No backend or JSON change.**
