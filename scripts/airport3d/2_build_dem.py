@@ -1,7 +1,7 @@
 import math, os, urllib.request, numpy as np
 from PIL import Image
 from osgeo import gdal, osr
-LON0,LON1,LAT0,LAT1 = 8.36, 8.78, 49.935, 50.125
+LON0,LON1,LAT0,LAT1 = 8.36, 8.78, 49.935, 50.15
 Z=13
 def merc(lon,lat,z):
     n=256*2**z; s=math.sin(math.radians(lat)); return (lon+180)/360*n,(0.5-math.log((1+s)/(1-s))/(4*math.pi))*n

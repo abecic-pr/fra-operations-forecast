@@ -249,3 +249,15 @@ Philipp said the real-height version still looked like a flat map. Changes:
 - The terrain is drawn as a block with side walls. The view presets are "Ganzes Modell" (the start view), "Flughafen", "Terminal 1" and "Bahn 18". A wind mast at the airport centre marks 10, 80, 120 and 180 m.
 - In the Canvas 2D path, ground cells near the camera are finer (30–90 m).
 - Scripts: `scripts/airport3d/5a_fetch_overture.py` and `5_buildings.py`.
+
+### Update: area extended north to the Frankfurt skyline (14 December 2026)
+
+- Bounds are now lon 8.40–8.74 and lat 49.955–50.13 (24.3 × 19.5 km). Before, the northern edge was 50.105.
+- Rebuilt for the larger area:
+  - imagery: 3072 px JPEG, kept under 2 MB because a larger file did not load in the canvas check;
+  - DSM: 811 × 650 grid;
+  - buildings: 35,863, including the skyline; Commerzbank Tower 259 m and Messeturm 257 m come from OSM heights;
+  - surface-model building heights are capped at 120 m and all building heights at 300 m;
+  - wind: a new ICON-D2 snapshot on a 9 × 8 grid, 14 Dec 14 UTC to 15 Dec 14 UTC;
+  - WindNinja: 100 new runs on the larger DEM.
+- New view preset "Skyline" and the labels "Frankfurt" and "Niederrad". Script for the wind fetch: `scripts/airport3d/1b_fetch_wind.py`.

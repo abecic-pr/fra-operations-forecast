@@ -49,12 +49,12 @@ for k in np.nonzero(keep)[0]:
     if not h and floors[k]: h = floors[k] * 3.2 + 1; b = 'floors'
     if not h and area[k] >= 300:
         d = float(np.percentile(bil(ndsm, px, pz), 90))
-        if d >= 4: h = min(d, 80); b = 'surface model'
+        if d >= 4: h = min(d, 120); b = 'surface model'
     if not h: h = DEFAULT.get(cls[k], 12 if area[k] > 2000 else 7); b = 'class default' if cls[k] in DEFAULT else 'estimate'
     basis[b] += 1
     fi, fj = grid_ij(px, pz); mask[np.clip(np.round(fj).astype(int), 0, NY - 1), np.clip(np.round(fi).astype(int), 0, NX - 1)] = True
     q = np.round(ring).astype(int)
-    out.append((len(q), int(round(min(h, 250) * 10)), int(round(base * 10)), q, float(area[k])))
+    out.append((len(q), int(round(min(h, 300) * 10)), int(round(base * 10)), q, float(area[k])))
 # ground for drawing: the surface model, but bare ground under mapped buildings so they do not sit on their own bump
 mask = ndimage.binary_dilation(mask, iterations=1)
 ground = np.where(mask, dtm, dsm)

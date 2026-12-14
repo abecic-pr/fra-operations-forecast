@@ -1,7 +1,7 @@
 import math, os, io, json, base64, urllib.request, concurrent.futures as cf
 import numpy as np
 from PIL import Image
-LON0,LON1,LAT0,LAT1 = 8.40, 8.74, 49.955, 50.105
+LON0,LON1,LAT0,LAT1 = 8.40, 8.74, 49.955, 50.13
 def merc(lon,lat,z):
     n=256*2**z; s=math.sin(math.radians(lat))
     return (lon+180)/360*n, (0.5-math.log((1+s)/(1-s))/(4*math.pi))*n
