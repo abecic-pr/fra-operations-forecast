@@ -26,6 +26,7 @@ export default function WindVectors({ frame }: { frame: WindFrame }) {
   return <section className="glass wind-vectors-card" aria-label="Wind at runway 18">
     <h3>Wind at runway 18<small>{formatUtc(frame.validTime)} UTC</small></h3>
     {frame.eastKt === null ? <p className="wind-vectors-empty">Wind unavailable for this hour.</p> : <>
+      <div className="wind-vectors-body">
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label={list.map(a => `${seriesOf(a.key).label} ${a.value.toFixed(1)} knots`).join(', ')}>
         <circle cx={C} cy={C} r={REACH} className="ring" />
         <line x1={C} y1={10} x2={C} y2={SIZE - 10} className="runway" />
@@ -42,7 +43,8 @@ export default function WindVectors({ frame }: { frame: WindFrame }) {
         <circle cx={C} cy={C} r={4} fill="#fff" stroke="#0b1630" strokeWidth={1.5} />
       </svg>
       <dl className="wind-vectors-values">{keys.map(key => { const v = seriesOf(key).value(frame); return <div key={key}><dt><i style={{ background: seriesOf(key).dark }} />{seriesOf(key).label}</dt><dd>{v === null ? <span title="Not reported for this hour">—</span> : <>{v.toFixed(1)}<small> kt</small></>}</dd></div>; })}</dl>
-      <small className="wind-vectors-note">Arrows show where the air pushes an aircraft on 18; gusts dashed. Same choice as the chart.</small>
+      </div>
+      <small className="wind-vectors-note">Where the air pushes an aircraft on 18 · gusts dashed · same choice as the chart</small>
     </>}
   </section>;
 }
