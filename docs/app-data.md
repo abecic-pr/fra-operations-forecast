@@ -183,3 +183,18 @@ Follow-up (14 December 2026):
   - Values below 0.5 kt are listed as "0 kt" instead of drawn.
 - **Limit colours:** each limit band and line takes the colour of the series it applies to. The 40 kt crosswind line alternates both colours when crosswind and gust crosswind are both selected.
 - **Y axis zoom:** the axis follows the shown data (20 % headroom, at least 8 kt; ticks every 2, 5 or 10 kt). A limit is drawn only when the data reach 60 % of it; otherwise it is named at the top edge as "↑ limit" so the user still knows it exists.
+
+## Map: whole-airport panel (14 December 2026)
+
+Following Philipp's canvas design, the map view no longer has the "Westbound" badge or the "Runway 18 / Other runways" switch. The right side is one glass panel, "Frankfurt Airport", containing:
+
+- the operating direction, with a short basis (reported / weather rule / learned model, plus certainty only when the model supplies it) and the next forecast change of direction;
+- a one-line runway 18 row with the weather-rule status, the next change, tailwind and gust crosswind;
+- restriction windows & flights (collapsed);
+- the wind forecast.
+
+Runway labels on the map are short ("25C ↗", "25L ↘"). They use the departure (orange) and landing (light blue) colours.
+
+The former "Other runways" content (parallel-runway next movement and tailwind) is no longer shown on the map. The air-traffic view covers the parallel runways with observed movements.
+
+No JSON change. Mobile layout is out of scope for now.

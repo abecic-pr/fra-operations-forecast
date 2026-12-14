@@ -201,8 +201,8 @@ export function RunwayUseLayer({ map, events, now, filter }: { map: L.Map | null
       const on = u.kind !== null && (filter === 'all' || filter === u.kind), color = u.kind ? COLOR[u.kind] : COLOR.none;
       L.polyline(line.coords, { color: '#0b1630', weight: 11, opacity: .45, interactive: false }).addTo(group);
       const path = L.polyline(line.coords, { color, weight: u.kind ? 6 : 4, opacity: on ? .95 : u.kind ? .35 : .45, dashArray: u.kind ? undefined : '6 8', interactive: false }).addTo(group);
-      const text = u.kind ? [u.departure && `${u.departure} departure${u.departure > 1 ? 's' : ''}`, u.landing && `${u.landing} landing${u.landing > 1 ? 's' : ''}`].filter(Boolean).join(' · ') : 'none seen';
-      path.bindTooltip(`${u.ident} · ${text}`, { permanent: true, direction: 'center', className: `runway-use-label${u.kind ? ` is-${u.kind}` : ''}${on || !u.kind ? '' : ' is-dim'}` });
+      const text = u.kind ? [u.departure && `↗ ${u.departure}`, u.landing && `↘ ${u.landing}`].filter(Boolean).join(' ') : '–';
+      path.bindTooltip(`${u.ident} ${text}`, { permanent: true, direction: 'center', className: `runway-use-label${u.kind ? ` is-${u.kind}` : ''}${on || !u.kind ? '' : ' is-dim'}` });
       if (!u.kind || !/^\d{2}/.test(u.ident)) continue;
       // Travel direction from the runway number (×10° ≈ heading); the map is north-up.
       const bearing = Number(u.ident.slice(0, 2)) * 10, [a, b] = [line.coords[0], line.coords[line.coords.length - 1]];

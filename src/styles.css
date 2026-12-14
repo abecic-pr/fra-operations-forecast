@@ -1180,3 +1180,31 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
   .has-traffic .layer-popover { right: auto; left: 460px; top: 118px; }
 }
 @media (max-width: 1279px) { .runway-timeline { display: none; } } /* too narrow beside both panels; the log in the panel has the same movements */
+
+/* Whole-airport panel (canvas "Flughafen FRA", 14 Dec 2026): operating direction, runway 18 row and the wind forecast in one glass panel. */
+.airport-panel { flex: 1 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 14px; border-radius: 22px; }
+.airport-panel .runway-summary-heading h1 { font-size: 24px; letter-spacing: -.035em; margin: 0; }
+.airport-direction-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: center; padding: 10px 12px; border-radius: 14px; background: #ffffff0d; }
+.airport-direction-row .od-number { grid-row: span 2; font-size: 26px; font-weight: 600; letter-spacing: -.03em; }
+.airport-direction-row .od-text { font-size: 12px; color: #c7d5ce; }
+.airport-direction-row .od-text b { color: #fff; font-weight: 600; }
+.airport-direction-row .od-next { font-size: 11px; color: #c7d5ce; }
+.airport-direction-row .is-departure, .aircraft-runway-label span.is-departure { color: #ffb688; }
+.airport-direction-row .is-landing, .aircraft-runway-label span.is-landing { color: #63d6ff; }
+.aircraft-runway-label span.is-departure, .aircraft-runway-label span.is-landing { font-size: 12px; font-weight: 700; background: #293a37e0; border: 1px solid currentColor; }
+.airport-panel .rwy18-row { margin: 0; padding: 0 2px; border: 0; display: flex; align-items: center; gap: 10px; }
+.rwy18-pill { font-size: 13px; font-weight: 700; padding: 4px 9px; border-radius: 8px; border: 1px solid #ffffff60; }
+.tone-green .rwy18-pill { border-color: #36c46b; } .tone-yellow .rwy18-pill { border-color: #f5a142; } .tone-red .rwy18-pill { border-color: #f06a4a; }
+.rwy18-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
+.rwy18-label { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; }
+.rwy18-text small { font-size: 11px; color: #c7d5ce; }
+.rwy18-row dl { display: flex; gap: 12px; margin: 0; text-align: right; }
+.rwy18-row dt { font-size: 10.5px; color: #c1cec7; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.rwy18-row dt i { width: 6px; height: 6px; border-radius: 50%; }
+.rwy18-row dd { margin: 0; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.airport-panel .map-planning { border-top: 1px solid #ffffff20; padding-top: 8px; }
+.airport-panel .map-planning > summary { font-size: 12px; cursor: pointer; color: #d6e0db; }
+.airport-panel .forecast-panel { background: none; border: 0; border-top: 1px solid #ffffff20; border-radius: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 10px 0 0; min-height: 360px; }
+.airport-panel .forecast-panel h2 { font-size: 15px; }
+.airport-direction-row .od-next { display: flex; justify-content: space-between; gap: 8px; }
+.airport-direction-row .od-key { white-space: nowrap; }
