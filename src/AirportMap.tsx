@@ -11,6 +11,7 @@ import SnowLayer, { RadarSplit, SnowLegend, useWinter } from './SnowLayer';
 import { AircraftPositions, TrafficPanel, scoped, useAircraft, type Aircraft } from './AirTraffic';
 import { ObservationLayer } from './WinterLayers';
 import WindForecast from './WindForecast';
+import WindVectors from './WindVectors';
 import { AirportDirectionLayer, DirectionBadge } from './AirportDirection';
 import { formatUtc, frameAt, runwayPresentation, windFromVector, type WindView } from './data/wind';
 import 'leaflet/dist/leaflet.css';
@@ -102,6 +103,7 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
     <ObservationLayer map={mapInstance} data={showSnow?winter.data:observations.data} enabled={showObs}/>
     <AirportDirectionLayer map={mapInstance} view={view}/>
     {focus==='airport'&&<AircraftLayer map={mapInstance} traffic={traffic}/>}
+    <WindVectors map={mapInstance} frame={frame}/>
     {showTraffic&&<AircraftPositions map={mapInstance} data={shownAircraft} selected={selectedAircraft} onSelect={selectAircraft} now={traffic.now} runways={aircraft.runways}/>}
     <div className="map-vignette"/>
     <section className="glass map-direction-badge"><DirectionBadge view={view}/><div className="aircraft-key"><span className="arrival-key">Landing</span><span className="departure-key">Departure</span></div><small>Aircraft travel · 18 always south · configuration only</small></section>

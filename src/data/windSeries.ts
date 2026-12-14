@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { CROSSWIND_LIMIT_KT, DEPARTURE_LIMIT_KT, type WindFrame } from './wind';
 
 /** Wind quantities that can be drawn for runway 18 (heading 180°). All knots, from the same frame. */
@@ -22,11 +23,27 @@ export function toggleSeries(selected: WindSeriesKey[], key: WindSeriesKey): Win
 }
 export const ALL_SERIES = WIND_SERIES.map(s => s.key);
 
-/** Limit lines for the selected series, one per value. */
+/** Limit lines for the selected series, one per value, coloured like the series they apply to. */
 export function limitsFor(selected: WindSeriesKey[]) {
-  const limits = new Map<number, string>();
-  for (const key of selected) { const l = seriesOf(key).limit; if (l && !limits.has(l.kt)) limits.set(l.kt, l.label); }
-  return [...limits].map(([kt, label]) => ({ kt, label }));
+  const limits = new Map<number, { label: string; colors: string[] }>();
+  for (const key of selected) {
+    const s = seriesOf(key), l = s.limit; if (!l) continue;
+    const known = limits.get(l.kt) ?? { label: l.label, colors: [] };
+    known.colors.push(s.dark); limits.set(l.kt, known);
+  }
+  return [...limits].map(([kt, { label, colors }]) => ({ kt, label, colors }));
+}
+
+/** The selected series, shared by the forecast chart and the map (same browser, kept in localStorage). */
+const STORE = 'fra.windSeries', EVENT = 'fra-wind-series';
+function readSeries(): WindSeriesKey[] {
+  try { const v = JSON.parse(localStorage.getItem(STORE) ?? '[]'); const keys = Array.isArray(v) ? ALL_SERIES.filter(k => v.includes(k)) : []; return keys.length ? keys : ['tailwind']; }
+  catch { return ['tailwind']; }
+}
+export function useWindSeries(): [WindSeriesKey[], (keys: WindSeriesKey[]) => void] {
+  const [keys, setKeys] = useState<WindSeriesKey[]>(readSeries);
+  useEffect(() => { const sync = () => setKeys(readSeries()); window.addEventListener(EVENT, sync); return () => window.removeEventListener(EVENT, sync); }, []);
+  return [keys, (next) => { try { localStorage.setItem(STORE, JSON.stringify(next)); } catch { /* private mode */ } setKeys(next); window.dispatchEvent(new Event(EVENT)); }];
 }
 
 /** Upper bound of the y axis: data and visible limits, rounded up to 5 kt (at least 25). */

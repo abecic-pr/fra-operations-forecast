@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon';
 import { comparisonPairs, formatUtc, frameAt, type WindView } from './data/wind';
-import { ALL_SERIES, WIND_SERIES, axisMax, limitsFor, seriesOf, ticks, toggleSeries, type WindSeriesKey } from './data/windSeries';
-
-const STORE = 'fra.windSeries';
-function storedSeries(): WindSeriesKey[] { try { const v = JSON.parse(localStorage.getItem(STORE) ?? '[]'); const keys = Array.isArray(v) ? ALL_SERIES.filter(k => v.includes(k)) : []; return keys.length ? keys : ['tailwind']; } catch { return ['tailwind']; } }
+import { ALL_SERIES, WIND_SERIES, axisMax, limitsFor, seriesOf, ticks, toggleSeries, useWindSeries } from './data/windSeries';
 
 type PlotPoint = { time: number; value: number; resolution?:number };
 function segments(points: PlotPoint[], maxGap: number) {
@@ -15,8 +12,7 @@ function segments(points: PlotPoint[], maxGap: number) {
 export default function WindForecast({dataset,hour,horizon,playing,onHour,onHorizon,onPlaying,now=Date.now(),connectionError,hideHorizon=false}:WindView&{hideHorizon?:boolean}) {
   const chartContainer=useRef<HTMLDivElement>(null);
   const [size,setSize]=useState({width:360,height:260});
-  const [selected,setSelectedState]=useState<WindSeriesKey[]>(storedSeries), [hover,setHover]=useState<number|null>(null);
-  const setSelected=(keys:WindSeriesKey[])=>{setSelectedState(keys);try{localStorage.setItem(STORE,JSON.stringify(keys));}catch{/* private mode */}};
+  const [selected,setSelected]=useWindSeries(), [hover,setHover]=useState<number|null>(null);
   useEffect(()=>{if(!chartContainer.current)return;const observer=new ResizeObserver(([entry])=>{const{width,height}=entry.contentRect;if(width>0&&height>0)setSize({width,height});});observer.observe(chartContainer.current);return()=>observer.disconnect();},[]);
   const frame=frameAt(dataset,hour), origin=Date.parse(dataset.generatedAt), start=origin-6*3600000, end=origin+horizon*3600000;
   const observations=(dataset.observations??[]).filter(p=>Date.parse(p.validTime)>=start&&Date.parse(p.validTime)<=Math.min(now,end));
@@ -50,10 +46,10 @@ export default function WindForecast({dataset,hour,horizon,playing,onHour,onHori
     <div className="chart-container" ref={chartContainer}>
       <svg key={horizon} className="wind-chart" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={`Runway 18 ${selected.map(k=>seriesOf(k).label.toLowerCase()).join(', ')} forecast${showMeasured?` and ${observations.length} checked provisional measured tailwind values in green`:''}; current time ${formatUtc(new Date(now).toISOString())} UTC`}>
         <defs><linearGradient id="wind-fill" x1="0" y1="0" x2="0" y2="1"><stop stopColor={single?.series.dark??'#55a7ff'} stopOpacity=".2"/><stop offset="1" stopColor={single?.series.dark??'#55a7ff'} stopOpacity="0"/></linearGradient>{single?.series.limit&&<clipPath id="above-limit"><rect x={left} y={top} width={width-left-right} height={Math.max(0,y(single.series.limit.kt)-top)}/></clipPath>}</defs>
-        {limits.map(l=><rect key={l.kt} x={left} y={y(l.kt)} width={width-left-right} height={y(l.kt-4)-y(l.kt)} fill="#e4bd58" fillOpacity=".1"/>)}
+        {limits.map(l=><rect key={l.kt} x={left} y={y(l.kt)} width={width-left-right} height={y(l.kt-4)-y(l.kt)} fill={l.colors[0]} fillOpacity=".16"/>)}
         {ticks(max).map(value=><g key={value}><line x1={left} x2={width-right} y1={y(value)} y2={y(value)} className="chart-grid"/><text x={left-7} y={y(value)+3} textAnchor="end">{value}</text></g>)}
         {[0,.25,.5,.75,1].map(ratio=>{const time=start+ratio*(end-start);return <text key={ratio} x={x(time)} y={height-7} textAnchor={ratio===0?'start':ratio===1?'end':'middle'}>{formatUtc(new Date(time).toISOString())}</text>;})}
-        {limits.map(l=><g key={l.kt}><line x1={left} x2={width-right} y1={y(l.kt)} y2={y(l.kt)} className="limit-line"/><text x={width-right} y={y(l.kt)-7} textAnchor="end" className="limit-label">{l.label}</text></g>)}
+        {limits.map(l=><g key={l.kt}>{l.colors.map((color,i)=><line key={color} x1={left} x2={width-right} y1={y(l.kt)} y2={y(l.kt)} className="limit-line" style={{stroke:color,strokeDasharray:`5 ${5+10*(l.colors.length-1)}`,strokeDashoffset:-10*i}}/>)}<text x={width-right} y={y(l.kt)-7} textAnchor="end" className="limit-label" style={{fill:l.colors[0]}}>{l.label}</text></g>)}
         {plotted.map(({series,points})=><g key={series.key}>{segments(points,90*60000).map((part,i)=>{const area=`M ${x(part[0].time)} ${y(0)} L ${line(part).replaceAll(' ',' L ')} L ${x(part.at(-1)!.time)} ${y(0)} Z`;return <g key={i}>{single&&<><path d={area} fill="url(#wind-fill)"/>{series.limit&&<path d={area} fill="#ff6b5d" fillOpacity=".18" clipPath="url(#above-limit)"/>}</>}<polyline points={line(part)} className="wind-line" style={{stroke:series.dark,strokeWidth:single?2.5:2}}/></g>;})}</g>)}
         {segments(measuredPoints,20*60000).map((points,i)=><polyline key={i} points={line(points)} className="measured-line"/>)}
         {measuredPoints.map(point=><circle key={point.time} cx={x(point.time)} cy={y(point.value)} r="2" className="measured-point"><title>{formatUtc(new Date(point.time).toISOString())} UTC · {point.value.toFixed(1)} kt measured · DWD 01420 provisional</title></circle>)}

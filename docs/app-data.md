@@ -175,3 +175,10 @@ The overview card (formerly "Tailwind · 48 h") has the same picker.
 - The default is take-off tailwind 18 plus landing tailwind. The choice is stored as `fra.overviewWindSeries`.
 - Limit lines shown depend on the selection: take-off 15 kt, landing 10 kt, crosswind 40 kt.
 - Landing tailwind is now drawn in green (categorical slot 6) instead of purple, so it stays distinct from the gusts series.
+
+Follow-up (14 December 2026):
+- **Map arrows:** the chart's selection is shared with the map (`useWindSeries`, same `localStorage` key). The map draws the selected quantities as arrows on runway 18 (`src/WindVectors.tsx`), in the chart's colours.
+  - Arrows point where the air pushes an aircraft on 18: tailwind south, headwind north, crosswind to its side, wind speed and gusts along the wind vector.
+  - Gusts are drawn dashed.
+  - Values below 0.5 kt are listed as "0 kt" instead of drawn.
+- **Limit colours:** each limit band and line takes the colour of the series it applies to. The 40 kt crosswind line alternates both colours when crosswind and gust crosswind are both selected.

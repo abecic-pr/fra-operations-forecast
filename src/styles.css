@@ -1082,3 +1082,8 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .ov-readout b { color:var(--ov-ink); font-variant-numeric:tabular-nums; font-weight:650; }
 .ov-readout-time { color:var(--ov-ink); font-weight:600; }
 .ov-readout i { border-radius:50%; width:10px; height:10px; }
+.forecast-panel .series-readout, .forecast-panel .comparison-status { flex-shrink:0; }
+.wind-vectors { pointer-events:none; }
+.wind-vectors .wind-vector-label { font: 650 13px Inter, system-ui, sans-serif; fill:#fff; paint-order:stroke; stroke:#0b1630; stroke-width:4px; stroke-linejoin:round; }
+.wind-vectors .wind-vector-label tspan { paint-order:stroke; }
+.wind-vectors .wind-vector-label.is-zero { font-weight:500; font-size:12px; fill:#dfe7ef; }
