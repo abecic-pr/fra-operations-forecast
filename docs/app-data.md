@@ -127,8 +127,137 @@ Test chronologically, with separate training, calibration and test sets, and pre
 
 The exact output for the jury (column names, test days, how the hour is labelled and the meaning of the RWY18 target) is not specified on the attached page. When joining with their dataset, this must be aligned; do not assume that one hour contains only one direction if a change occurred during it.
 
+## Winter service (extension)
+
+User-requested on 11 December 2026: `/api/winter` (`winter.json`, schema `winter-0.1`) holds a provisional rule baseline, DWD radar cells and the snow forecast. It is separate from `forecast.json`, which is unchanged. See `winter-service.md`.
+
+Additions on 11 Dec 2026, all additive (`winter-0.1` readers keep working):
+- `hours[]`: `t850_c`, `t925_c`, `surface_temp_c` (°C, nullable), `warm_layer` (bool or null), `mosmix` (`t2m_c`, `dew_c`, `t5cm_c`, `precip_mm`, `snow_equiv_mm`, `p_precip`, `p_solid`, `p_freezing`, `p_fog` in %; null if missing).
+- Top level: `mosmix` (`issued_at`, `station`, `url`, `fetched_at`, `sha256`) and `observed` (`metar`, `metar_last_24h[]` with `time`, `wx`, `raw`, `temp_c`, `dew_c`, `winter_weather`, `snow`, `freezing`; `station` with `latest` {`time`, `t2m_c`, `t5cm_c`, `rh_pct`, `dew_c`, `precip_mm`} and `status`).
+- `hours[].ml` (12 Dec 2026): `{p_winter_precip, p_precip, p_winter_if_precip}` (0–1) or null when an input is missing. Top-level `ml`: `model_version`, `status`, `target`, `target_kind` (`observed_weather_event_not_service_order`), `formula`, `created_at`. `/api/winter-model` serves `fra_forecast/models/snow-pp-v1-evaluation.json`. When `snow-mos-v2.json` exists, `hours[].ml` also has `p_winter_6h` (0–1, winter precipitation within the 6 h from that hour) and `model_6h`, and top-level `ml.window_model` is `{model_version, target, best_threshold, created_at}`; otherwise those are null or absent. `/api/winter-model-mos` serves `snow-mos-v2-evaluation.json` (404 until trained).
+- Added on 12 Dec 2026 for snow-mos-v3 (additive; no existing field changed):
+  - `hours[].cloud_cover_pct` gives ICON cloud cover in %.
+  - When `snow-mos-v3.json` exists, `hours[].ml.model_6h` is `snow-mos-v3`.
+  - `ml.window_model.other_models_available` is then `{gfs, ecmwf, ecmwf_max_lead_hours}`: whether the live GFS and ECMWF forecasts arrived. Otherwise it is null.
+  - `/api/winter-model-mos` then serves `snow-mos-v3-evaluation.json`. It has the same format as v2's evaluation, and its comparators include GFS and ECMWF, which are also inputs.
+- `/api/winter-field` (`winter-field-0.1`): `times[]`, `points[]` {`lat`, `lon`, `t2m_c[]`, `wet_bulb_c[]`, `precip_mm[]`, `snowfall_cm[]`}.
+- `/api/winter-evaluation` (`winter-evaluation-0.1`): `label`, `label_kind`, `coverage`, `models`, `leads` {"1"|"6"|"24": {model: {n, events, hits, misses, false_alarms, pod, far, csi, brier, bss_vs_climatology}}}, `warning`.
+
 ## Out of scope for the first version
 
 UV index, apparent temperature, air quality, soil moisture, solar radiation, multi-month climate averages, and data on passengers, gates, baggage and finances are not a priority for this task. Radar, satellite images, details of all flights and several parallel commercial weather APIs add work before the key problem of actual labels is solved.
 
 If time is limited: **DWD wind + gusts, METAR, archived ICON runs, observed OD and status/use of 18, derived components, 48 hourly predictions, change time and data quality** make up a minimal meaningful set.
+
+## Live aircraft (`/api/aircraft`, schema aircraft-0.1)
+
+`generated_at`, `source` {name, url, licence, fetched_at, status, error?}, `radius_nm`, `board_generated_at`, `aircraft[]` with `hex`, `callsign`, `registration`, `aircraft_type`, `latitude`, `longitude`, `altitude_ft` (null on ground), `on_ground`, `ground_speed_kt`, `track_deg`, `vertical_rate_fpm`, `observed_at`, `board_flight` {id, number, operation, airport, at, time_basis} or null, and `limitations`. Live, cached 10 s, not stored. See docs/airport-traffic.md.
+
+## Wind chart series (14 December 2026)
+
+The runway 18 forecast panel ("Tailwind forecast") can show other wind quantities besides tailwind. The user picks one or several, or "All". The choice is kept in `localStorage` (`fra.windSeries`). All series are derived in the browser from the same forecast frame (`src/data/windSeries.ts`); the backend JSON is unchanged.
+
+| Series | Derivation |
+|---|---|
+| Tailwind | `tailwindKt` |
+| Headwind | `max(0, northKt)` |
+| Crosswind | `crosswindKt` |
+| Gust crosswind | `gustCrosswindKt` |
+| Wind speed | `hypot(eastKt, northKt)` |
+| Gusts | `gustKt` |
+
+- Limit lines follow the selection: 15 kt departure tailwind, and 40 kt crosswind for crosswind and gust crosswind.
+- Past issued forecasts and DWD measurements exist for tailwind only, so the other series start at the current time.
+- With one series the chart keeps the filled area. With several, it draws plain lines, and the readout below the chart lists each value at the hovered or selected time.
+
+The overview card (formerly "Tailwind · 48 h") has the same picker.
+- It offers the six runway 18 series plus "Landing tailwind 07/25", computed for the hour's forecast operating direction.
+- The default is take-off tailwind 18 plus landing tailwind. The choice is stored as `fra.overviewWindSeries`.
+- Limit lines shown depend on the selection: take-off 15 kt, landing 10 kt, crosswind 40 kt.
+- Landing tailwind is now drawn in green (categorical slot 6) instead of purple, so it stays distinct from the gusts series.
+
+Follow-up (14 December 2026):
+- **Map arrows:** the chart's selection is shared with the map (`useWindSeries`, same `localStorage` key). The map shows the selected quantities as arrows in a "Wind at runway 18" card in the lower-left corner (`src/WindVectors.tsx`), in the chart's colours, with every value listed below ("—" when not reported). The card keeps the arrows off the runways and labels. The wind-speed legend sits beside it. The card is hidden while air traffic is shown and on phones.
+  - Arrows point where the air pushes an aircraft on 18: tailwind south, headwind north, crosswind to its side, wind speed and gusts along the wind vector.
+  - Gusts are drawn dashed.
+  - Values below 0.5 kt are listed as "0 kt" instead of drawn.
+- **Limit colours:** each limit band and line takes the colour of the series it applies to. The 40 kt crosswind line alternates both colours when crosswind and gust crosswind are both selected.
+- **Y axis zoom:** the axis follows the shown data (20 % headroom, at least 8 kt; ticks every 2, 5 or 10 kt). A limit is drawn only when the data reach 60 % of it; otherwise it is named at the top edge as "↑ limit" so the user still knows it exists.
+
+## Map: whole-airport panel (14 December 2026)
+
+Following Philipp's canvas design, the map view no longer has the "Westbound" badge or the "Runway 18 / Other runways" switch. The right side is one glass panel, "Frankfurt Airport", containing:
+
+- the operating direction, with a short basis (reported / weather rule / learned model, plus certainty only when the model supplies it) and the next forecast change of direction;
+- a one-line runway 18 row with the weather-rule status, the next change, tailwind and gust crosswind;
+- restriction windows & flights (collapsed);
+- the wind forecast.
+
+Runway labels on the map are short ("25C ↗", "25L ↘"). They use the departure (orange) and landing (light blue) colours.
+
+The former "Other runways" content (parallel-runway next movement and tailwind) is no longer shown on the map. The air-traffic view covers the parallel runways with observed movements.
+
+No JSON change. Mobile layout is out of scope for now.
+
+## Live direction check (`/api/operations-live`, schema operations-live-0.1, 14 December 2026)
+
+Philipp asked for the operating direction to be live. The forecast snapshot only read the UNH page when the forecast was rebuilt; locally that was five days old. The new endpoint keeps two separate fields:
+
+- `reported`: the UNH page "Aktuelle Betriebsrichtung" (source DFS), polled at most every 3 minutes. Fields: `operating_direction`, `since`, `observed_at`, `status` (`live`, or `stale` when the last poll failed and the previous value is kept). A changed state is appended to `operations-snapshots.jsonl` where the host can write.
+- `observed`: take-offs and landings on 07L/25R, 07C/25C and 07R/25L seen in ADS-B over the last 30 minutes (the runway log plus aircraft at a runway now; one aircraft counts once). RWY 18 is not counted: it is departures-only and says nothing about 07/25. A direction is given only with at least 3 movements and at least 80 % in one direction; otherwise `status` is `too_few_movements`, `mixed` or `adsb_unavailable` and `direction` is null.
+- `agreement`: `agree`, `differ` or `unknown`. It compares the two; it is not a label and never overrides either.
+
+The map panel polls every 20 s. Under the operating direction it shows "DFS 25 since …" and "ADS-B 25 · 5 of 5 moves · 30 min" with "Match" or "Differs". For "now" the panel's direction uses the live DFS value ("reported live"); forecast hours are unchanged.
+
+Limits: the ADS-B runway log only covers time the server was polled, and on serverless hosts each instance starts empty, so `observed` can say "too few moves" right after a cold start. DFLD (the noise-monitoring site) is not used live: its direction comes from Fraport data at half-hour resolution, its terms allow private non-commercial use only, and the host is not reachable from this environment.
+
+## 3D airport prototype (canvas only, 14 December 2026)
+
+Philipp asked for an experimental 3D model of the airport surroundings with real topography to show the wind more precisely. It is a canvas artboard ("3D-Flughafen · Wind über dem Gelände"), not part of the app yet. Raw WebGL, no library.
+
+- Terrain: Terrain Tiles on AWS Open Data (terrarium, z13; mostly SRTM/EU-DEM), resampled to a 241 × 167 grid (about 100 m) over 24.3 × 16.7 km around FRA. Heights 82–366 m.
+- Imagery: Esri World Imagery z14. Runways and terminals: the app's OpenStreetMap geometry; terminal height is a flat 20 m (no measured heights).
+- Wind: DWD ICON-D2 via Open-Meteo at 10, 80, 120 and 180 m on a 9 × 7 grid, 25 hourly steps, one snapshot. Particles keep their height above ground; the wind is not adjusted to the terrain.
+
+Next steps, not started: terrain-aware downscaling (for example WindNinja); Hessen DGM1 and LoD2 buildings (needs the host `gds.hessen.de`); live wind instead of the snapshot.
+
+### Update: WindNinja terrain wind and canvas rendering (14 December 2026)
+
+- The artboard has a switch "Gelände (WindNinja)" (default) / "Modell (ICON-D2)". `scene.json` gains `wind_terrain`: WindNinja (firelab/windninja, built from source, mass-conserving solver), one run per hour and height, initialised with the ICON-D2 domain-average wind, vegetation class `trees` for the whole domain, 150 m mesh, sampled onto 49 × 35 points. Scripts: `scripts/airport3d/`.
+- Check at 11 UTC, 10 m: WindNinja 3.7–6.6 kt and 213–242° across the area (ICON-D2 4.3–7.5 kt). Higher up the terrain effect is smaller (180 m: 238–246°). Because the run starts from one average wind, it keeps the terrain effect but drops ICON-D2's own horizontal gradients.
+- The design canvas does not give artboards WebGL, and project images only load through `fetch`. The artboard now loads the imagery with `fetch` and draws with Canvas 2D when WebGL is missing (100 m ground cells, coarser while dragging); WebGL is used where the browser offers it.
+- The 3D view is not in the app and so not on Vercel.
+
+### Update: real heights (14 December 2026)
+
+- Terrain is now the Copernicus DEM GLO-30 surface model (DSM, includes forest canopy and buildings) on a 30 m grid (811 × 558), heights 81.5–379.3 m. Attribution is in the artboard's "Quellen und Grenzen". Script: `scripts/airport3d/4_dsm_scene.py`.
+- Terminal heights are measured from the DSM (Terminal 1 about 15–19 m above the surrounding ground). Flugsteige G/H/J (Terminal 3) postdate the DSM and are set to an estimated 15 m.
+- Default vertical scale is 1× ("Echt"); 2× and 4× remain as options. A low sun and a lower, closer camera make the genuinely flat relief readable.
+- WindNinja still runs on bare terrain (vegetation class `trees`), not on the DSM.
+
+### Update: building volumes and model base (14 December 2026)
+
+Philipp said the real-height version still looked like a flat map. Changes:
+- 26,705 buildings from Overture Maps (release 2026-11-18.0; OpenStreetMap ODbL plus Microsoft ML Buildings) are extruded as volumes, in `fra3d-buildings.json` (int16 stream). The selection keeps buildings of 200 m² and up, and 80 m² and up within 4.5 km of the airport.
+- Height basis:
+  - 36 % have an OSM height;
+  - 15 % come from the floor count;
+  - 6 % come from the Copernicus surface model minus a bare-ground estimate;
+  - 43 % are estimated from building type or size.
+  The artboard shows these shares.
+- Bare ground is estimated with a grey opening (450 m) of the DSM. Under mapped buildings, the drawn ground uses this estimate, so buildings do not stand on their own surface bump. Forest stays in the surface model.
+- The terrain is drawn as a block with side walls. The view presets are "Ganzes Modell" (the start view), "Flughafen", "Terminal 1" and "Bahn 18". A wind mast at the airport centre marks 10, 80, 120 and 180 m.
+- In the Canvas 2D path, ground cells near the camera are finer (30–90 m).
+- Scripts: `scripts/airport3d/5a_fetch_overture.py` and `5_buildings.py`.
+
+### Update: area extended north to the Frankfurt skyline (14 December 2026)
+
+- Bounds are now lon 8.40–8.74 and lat 49.955–50.13 (24.3 × 19.5 km). Before, the northern edge was 50.105.
+- Rebuilt for the larger area:
+  - imagery: 3072 px JPEG, kept under 2 MB because a larger file did not load in the canvas check;
+  - DSM: 811 × 650 grid;
+  - buildings: 35,863, including the skyline; Commerzbank Tower 259 m and Messeturm 257 m come from OSM heights;
+  - surface-model building heights are capped at 120 m and all building heights at 300 m;
+  - wind: a new ICON-D2 snapshot on a 9 × 8 grid, 14 Dec 14 UTC to 15 Dec 14 UTC;
+  - WindNinja: 100 new runs on the larger DEM.
+- New view preset "Skyline" and the labels "Frankfurt" and "Niederrad". Script for the wind fetch: `scripts/airport3d/1b_fetch_wind.py`.

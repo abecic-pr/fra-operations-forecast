@@ -18,6 +18,7 @@ def refresh_traffic(root, now=None, client=None, hours=48):
             flights.append({"id": kind + ":" + str(record["flight_id"]),
                             "number": record["flight_number"], "operation": operation,
                             "airport": record["destination"], "aircraft_type": record["aircraft_type"],
+                            "registration": record.get("registration"),
                             "scheduled_at": record["scheduled_departure_at"],
                             "estimated_at": record["estimated_departure_at"],
                             "time_basis": "published_board_time_not_runway_movement",

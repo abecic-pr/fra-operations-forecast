@@ -25,6 +25,14 @@
     {
       "source": "/how-it-works/:path*",
       "destination": "/api/index?_route=/how-it-works/:path*"
+    },
+    {
+      "source": "/data-sources",
+      "destination": "/api/index?_route=/data-sources"
+    },
+    {
+      "source": "/data-sources/:path*",
+      "destination": "/api/index?_route=/data-sources/:path*"
     }
   ]
 }

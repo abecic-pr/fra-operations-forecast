@@ -1,0 +1,207 @@
+{
+  "model_version": "snow-pp-v1",
+  "created_at": "2026-12-12T08:01:33Z",
+  "status": "provisional",
+  "target": "winter precipitation (snow, sleet, graupel, ice pellets, freezing drizzle/rain) at DWD 01420 in the hour ending at the valid time",
+  "target_kind": "observed_weather_event_not_service_order",
+  "formula": "P = P(precipitation | ICON-EU) x mean over e~N(0, sigma(lead)) of P(winter type | T+e, Td+e, amount)",
+  "type_model": {
+    "mean": [
+      6.083565,
+      3.82707,
+      4.709287,
+      2.256494,
+      0.150362,
+      7.799575,
+      6.862108,
+      5.948515,
+      5.066456,
+      4.237206,
+      3.470861,
+      2.776695,
+      2.162224,
+      7.228111,
+      6.311893,
+      5.43619,
+      4.610975,
+      3.837613,
+      3.128331,
+      2.487925
+    ],
+    "scale": [
+      4.673922,
+      4.550739,
+      4.431925,
+      1.968565,
+      0.283323,
+      4.239071,
+      4.129987,
+      3.994241,
+      3.829041,
+      3.617049,
+      3.360522,
+      3.065193,
+      2.739505,
+      4.393184,
+      4.262686,
+      4.088882,
+      3.869252,
+      3.614691,
+      3.324516,
+      3.007357
+    ],
+    "coef": [
+      1.534378,
+      1.357024,
+      -2.142857,
+      0.506003,
+      0.578626,
+      0.462971,
+      -1.650906,
+      -2.369897,
+      -0.80343,
+      -3.15571,
+      -0.862192,
+      0.4474,
+      3.31304,
+      -3.821967,
+      -0.506895,
+      3.503612,
+      -1.350143,
+      0.944345,
+      2.545285,
+      -1.011467
+    ],
+    "intercept": -4.523054,
+    "C": 10.0,
+    "features": [
+      "t",
+      "td",
+      "tw",
+      "spread",
+      "log_r",
+      "tw>-3",
+      "tw>-2",
+      "tw>-1",
+      "tw>0",
+      "tw>1",
+      "tw>2",
+      "tw>3",
+      "tw>4",
+      "t>-1",
+      "t>0",
+      "t>1",
+      "t>2",
+      "t>3",
+      "t>4",
+      "t>5"
+    ],
+    "recalibration": {
+      "method": "Platt scaling on the logit",
+      "a": 0.93607,
+      "b": -0.318885,
+      "period": "winters 2021/22-2022/23",
+      "reason": "DWD 01420 switched to automatic present-weather reports in 2022"
+    }
+  },
+  "occurrence_model": {
+    "mean": [
+      0.030577,
+      0.05513,
+      0.090508,
+      0.509538
+    ],
+    "scale": [
+      0.138606,
+      0.19763,
+      0.286908,
+      0.288608
+    ],
+    "coef": [
+      -0.211048,
+      0.55142,
+      0.592071,
+      -0.034422
+    ],
+    "intercept": -2.425819,
+    "C": 1.0,
+    "features": [
+      "log_p",
+      "log_p_window",
+      "wet",
+      "lead"
+    ]
+  },
+  "temperature_sigma": [
+    {
+      "lead_max": 6,
+      "sigma_c": 1.36,
+      "bias_c": -0.41,
+      "n": 2334
+    },
+    {
+      "lead_max": 12,
+      "sigma_c": 1.5,
+      "bias_c": 0.04,
+      "n": 2330
+    },
+    {
+      "lead_max": 24,
+      "sigma_c": 1.53,
+      "bias_c": -0.22,
+      "n": 4652
+    },
+    {
+      "lead_max": 48,
+      "sigma_c": 1.65,
+      "bias_c": -0.2,
+      "n": 9268
+    }
+  ],
+  "inputs": "ICON forecast 2 m temperature, dew point and hourly precipitation (live: Open-Meteo icon_seamless)",
+  "limits": [
+    "No vertical profile in training: freezing rain is left to the rule baseline's warm-layer check.",
+    "Labels are DWD present-weather and precipitation-form reports, not Fraport records.",
+    "Occurrence calibration and temperature errors come from April-October 2026 (mostly summer).",
+    "Live inputs come from icon_seamless (ICON-D2 first); the calibration used ICON-EU runs."
+  ],
+  "sources": [
+    {
+      "url": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/hourly/weather_phenomena/historical/stundenwerte_WW_01420_19490101_20251231_hist.zip",
+      "sha256": "2e949925349d235e0e25b8053b95e8cbff7c47f4bbcb179029380a5b61be21f0",
+      "fetched_at": "2026-12-12T07:54:09Z"
+    },
+    {
+      "url": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/hourly/weather_phenomena/recent/stundenwerte_WW_01420_akt.zip",
+      "sha256": "cc9f964b7b93abdd38e7a4f32f1db4a78e0170e6bd1936c5423ebf11d8100158",
+      "fetched_at": "2026-12-12T07:54:10Z"
+    },
+    {
+      "url": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/hourly/dew_point/historical/stundenwerte_TD_01420_19490101_20251231_hist.zip",
+      "sha256": "05787ab100658b522f1b6ed351885b0adf8d11993420dae4979944a8835eb207",
+      "fetched_at": "2026-12-12T07:54:12Z"
+    },
+    {
+      "url": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/hourly/dew_point/recent/stundenwerte_TD_01420_akt.zip",
+      "sha256": "7fd1c22c5eeb8f2a93016f1b847837e0de1b0c74b0a298391f0e74fa8f0bb776",
+      "fetched_at": "2026-12-12T07:54:14Z"
+    },
+    {
+      "url": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/hourly/precipitation/historical/stundenwerte_RR_01420_19950901_20251231_hist.zip",
+      "sha256": "caddeacaeaeca14cb5af9a06cb718ef6a6238d0ed693b1fcf492c30d4e7fd953",
+      "fetched_at": "2026-12-12T07:54:15Z"
+    },
+    {
+      "url": "https://opendata.dwd.de/climate_environment/CDC/observations_germany/climate/hourly/precipitation/recent/stundenwerte_RR_01420_akt.zip",
+      "sha256": "95b3ff1b2d3cb4b48b3ab578649e2fc3f97390b7fe75cb486492a2925953f643",
+      "fetched_at": "2026-12-12T07:54:16Z"
+    },
+    {
+      "url": "https://single-runs-api.open-meteo.com/v1/forecast",
+      "runs": 502,
+      "model": "icon_eu",
+      "first_run": "2026-04-03T00:00:00Z",
+      "last_run": "2026-12-09T12:00:00Z"
+    }
+  ]
+}
