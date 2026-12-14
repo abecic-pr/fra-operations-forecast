@@ -227,3 +227,10 @@ Next steps, not started: terrain-aware downscaling (for example WindNinja); Hess
 - Check at 11 UTC, 10 m: WindNinja 3.7–6.6 kt and 213–242° across the area (ICON-D2 4.3–7.5 kt). Higher up the terrain effect is smaller (180 m: 238–246°). Because the run starts from one average wind, it keeps the terrain effect but drops ICON-D2's own horizontal gradients.
 - The design canvas does not give artboards WebGL, and project images only load through `fetch`. The artboard now loads the imagery with `fetch` and draws with Canvas 2D when WebGL is missing (100 m ground cells, coarser while dragging); WebGL is used where the browser offers it.
 - The 3D view is not in the app and so not on Vercel.
+
+### Update: real heights (14 December 2026)
+
+- Terrain is now the Copernicus DEM GLO-30 surface model (DSM, includes forest canopy and buildings) on a 30 m grid (811 × 558), heights 81.5–379.3 m. Attribution is in the artboard's "Quellen und Grenzen". Script: `scripts/airport3d/4_dsm_scene.py`.
+- Terminal heights are measured from the DSM (Terminal 1 about 15–19 m above the surrounding ground). Flugsteige G/H/J (Terminal 3) postdate the DSM and are set to an estimated 15 m.
+- Default vertical scale is 1× ("Echt"); 2× and 4× remain as options. A low sun and a lower, closer camera make the genuinely flat relief readable.
+- WindNinja still runs on bare terrain (vegetation class `trees`), not on the DSM.
