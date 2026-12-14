@@ -1073,3 +1073,12 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .series-readout i { width:8px; height:8px; border-radius:50%; }
 .series-readout b { font-weight:650; font-variant-numeric:tabular-nums; color:#fff; }
 .series-readout-time { color:#aebfb5; }
+.ov-series { display:flex; flex-wrap:wrap; gap:6px; }
+.ov-series button { display:flex; align-items:center; gap:6px; padding:5px 11px; border-radius:999px; border:1px solid #dfe4ee; background:#fff; color:var(--ov-muted); font:inherit; font-size:12px; cursor:pointer; }
+.ov-series button i { width:8px; height:8px; border-radius:50%; opacity:.4; }
+.ov-series button.is-active { background:#eef2fa; border-color:#b9c4dc; color:var(--ov-ink); }
+.ov-series button.is-active i { opacity:1; }
+.ov-readout { gap:6px 16px; min-height:18px; }
+.ov-readout b { color:var(--ov-ink); font-variant-numeric:tabular-nums; font-weight:650; }
+.ov-readout-time { color:var(--ov-ink); font-weight:600; }
+.ov-readout i { border-radius:50%; width:10px; height:10px; }

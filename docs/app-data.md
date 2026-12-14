@@ -169,3 +169,9 @@ The runway 18 forecast panel ("Tailwind forecast") can show other wind quantitie
 - Limit lines follow the selection: 15 kt departure tailwind, and 40 kt crosswind for crosswind and gust crosswind.
 - Past issued forecasts and DWD measurements exist for tailwind only, so the other series start at the current time.
 - With one series the chart keeps the filled area. With several, it draws plain lines, and the readout below the chart lists each value at the hovered or selected time.
+
+The overview card (formerly "Tailwind · 48 h") has the same picker.
+- It offers the six runway 18 series plus "Landing tailwind 07/25", computed for the hour's forecast operating direction.
+- The default is take-off tailwind 18 plus landing tailwind. The choice is stored as `fra.overviewWindSeries`.
+- Limit lines shown depend on the selection: take-off 15 kt, landing 10 kt, crosswind 40 kt.
+- Landing tailwind is now drawn in green (categorical slot 6) instead of purple, so it stays distinct from the gusts series.

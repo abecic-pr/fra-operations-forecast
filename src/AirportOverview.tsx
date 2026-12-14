@@ -3,7 +3,8 @@ import L from 'leaflet';
 import type { Feature, FeatureCollection, LineString } from 'geojson';
 import Icon from './Icon';
 import { useWinter, winterHour, type WinterData } from './SnowLayer';
-import { DEPARTURE_LIMIT_KT, LANDING_LIMIT_KT, runwayComponents, runwayPresentation, windFromVector, type RunwayTone, type WindDataset, type WindFrame } from './data/wind';
+import { CROSSWIND_LIMIT_KT, DEPARTURE_LIMIT_KT, LANDING_LIMIT_KT, runwayComponents, runwayPresentation, windFromVector, type RunwayTone, type WindDataset, type WindFrame } from './data/wind';
+import { WIND_SERIES, axisMax, seriesOf, ticks, type WindSeriesKey } from './data/windSeries';
 import 'leaflet/dist/leaflet.css';
 
 /** Airport-wide overview (design agreed in the canvas, 13 Dec 2026). Live data only; missing values stay "—". */
@@ -121,23 +122,59 @@ function SatelliteMap({ slot, tone, onOpenMap }: { slot: Slot; tone: RunwayTone;
   </section>;
 }
 
-function TailwindChart({ slots, selected }: { slots: Slot[]; selected: number }) {
+type OvKey = WindSeriesKey | 'landing';
+const LANDING_SERIES = { key: 'landing' as const, label: 'Landing tailwind 07/25', light: '#008a17' };
+const OV_SERIES: { key: OvKey; label: string; light: string }[] = [...WIND_SERIES.map(s => ({ key: s.key, label: s.key === 'tailwind' ? 'Tailwind 18' : `${s.label} 18`, light: s.light })), LANDING_SERIES];
+const OV_KEYS = OV_SERIES.map(s => s.key), OV_STORE = 'fra.overviewWindSeries';
+function storedOv(): OvKey[] { try { const v = JSON.parse(localStorage.getItem(OV_STORE) ?? '[]'); const k = Array.isArray(v) ? OV_KEYS.filter(x => v.includes(x)) : []; return k.length ? k : ['tailwind', 'landing']; } catch { return ['tailwind', 'landing']; } }
+const ovValue = (key: OvKey, s: Slot) => key === 'landing' ? (s.od && s.frame ? runwayComponents(s.frame, s.od === '07' ? 70 : 250).tailwind : null) : s.frame ? seriesOf(key).value(s.frame) : null;
+function ovLimits(keys: OvKey[]) {
+  const out: { kt: number; label: string }[] = [];
+  if (keys.includes('tailwind')) out.push({ kt: DEPARTURE_LIMIT_KT, label: 'Take-off 15 kt' });
+  if (keys.includes('landing')) out.push({ kt: LANDING_LIMIT_KT, label: 'Landing 10 kt' });
+  if (keys.includes('crosswind') || keys.includes('gustCrosswind')) out.push({ kt: CROSSWIND_LIMIT_KT, label: 'Crosswind 40 kt' });
+  return out;
+}
+
+function WindChart({ slots, selected, keys, hover, onHover }: { slots: Slot[]; selected: number; keys: OvKey[]; hover: number | null; onHover: (i: number | null) => void }) {
   const W = 600, H = 260, l = 34, r = 12, t = 16, b = 28;
-  const rows = slots.map(s => ({ s, tail18: s.frame?.tailwindKt ?? null, landing: s.od ? runwayComponents(s.frame ?? undefined, s.od === '07' ? 70 : 250).tailwind : null }));
-  const max = Math.max(20, Math.ceil(Math.max(...rows.map(x => Math.max(x.tail18 ?? 0, x.landing ?? 0))) / 5) * 5);
+  const series = OV_SERIES.filter(s => keys.includes(s.key)).map(s => ({ ...s, values: slots.map(slot => ovValue(s.key, slot)) }));
+  const limits = ovLimits(keys);
+  const max = axisMax(series.flatMap(s => s.values.filter((v): v is number => v !== null)), limits.map(x => x.kt));
   const x = (i: number) => l + i / Math.max(1, slots.length - 1) * (W - l - r), y = (v: number) => H - b - v / max * (H - t - b);
-  const path = (key: 'tail18' | 'landing') => { let d = '', open = false; rows.forEach((row, i) => { const v = row[key]; if (v === null) { open = false; return; } d += `${open ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`; open = true; }); return d; };
+  const path = (values: (number | null)[]) => { let d = '', open = false; values.forEach((v, i) => { if (v === null) { open = false; return; } d += `${open ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`; open = true; }); return d; };
   const days = slots.map((s, i) => ({ s, i })).filter(({ s, i }) => i > 0 && !sameDay(s.time, slots[i - 1].time));
-  return <svg className="ov-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Runway 18 departure tailwind and 07/25 landing tailwind for the next 48 hours, limits dashed">
-    {[0, max / 2, max].map(v => <g key={v}><line x1={l} x2={W - r} y1={y(v)} y2={y(v)} className="ov-grid" /><text x={l - 6} y={y(v) + 4} textAnchor="end">{v}</text></g>)}
-    <line x1={l} x2={W - r} y1={y(DEPARTURE_LIMIT_KT)} y2={y(DEPARTURE_LIMIT_KT)} className="ov-limit" /><text x={W - r} y={y(DEPARTURE_LIMIT_KT) - 5} textAnchor="end">Take-off 15 kt</text>
-    <line x1={l} x2={W - r} y1={y(LANDING_LIMIT_KT)} y2={y(LANDING_LIMIT_KT)} className="ov-limit" /><text x={W - r} y={y(LANDING_LIMIT_KT) - 5} textAnchor="end">Landing 10 kt</text>
+  const mark = hover ?? selected;
+  const allZero = series.every(s => s.values.every(v => !v));
+  return <svg className="ov-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`${series.map(s => s.label).join(', ')} for the next 48 hours, limits dashed`}
+    onMouseMove={e => { const rect = e.currentTarget.getBoundingClientRect(); const px = (e.clientX - rect.left) / rect.width * W; onHover(Math.max(0, Math.min(slots.length - 1, Math.round((px - l) / (W - l - r) * (slots.length - 1))))); }} onMouseLeave={() => onHover(null)}>
+    {ticks(max).map(v => <g key={v}><line x1={l} x2={W - r} y1={y(v)} y2={y(v)} className="ov-grid" /><text x={l - 6} y={y(v) + 4} textAnchor="end">{v}</text></g>)}
+    {limits.map(lim => <g key={lim.kt}><line x1={l} x2={W - r} y1={y(lim.kt)} y2={y(lim.kt)} className="ov-limit" /><text x={W - r} y={y(lim.kt) - 5} textAnchor="end">{lim.label}</text></g>)}
     {days.map(({ s, i }) => <g key={s.time}><line x1={x(i)} x2={x(i)} y1={t} y2={H - b} className="ov-grid" /><text x={x(i)} y={H - 8} textAnchor="middle">{local(s.time, { weekday: 'short' })} 00:00</text></g>)}
     <text x={l} y={H - 8}>Now</text>
-    {rows.every(x => !x.tail18 && !x.landing) && <text x={(l + W - r) / 2} y={y((max + DEPARTURE_LIMIT_KT) / 2) + 4} textAnchor="middle" className="ov-chart-note">No tailwind on runway 18 or on {slots.find(s => s.od)?.od ?? '07/25'} in the next 48 h</text>}
-    <path d={path('landing')} className="ov-line-landing" /><path d={path('tail18')} className="ov-line-18" />
-    <line x1={x(selected)} x2={x(selected)} y1={t} y2={H - b} className="ov-selected" />
+    {allZero && <text x={(l + W - r) / 2} y={y(max * .8) + 4} textAnchor="middle" className="ov-chart-note">{keys.every(k => k === 'tailwind' || k === 'landing') ? `No tailwind on ${[keys.includes('tailwind') ? 'runway 18' : '', keys.includes('landing') ? slots.find(s => s.od)?.od ?? '07/25' : ''].filter(Boolean).join(' or on ')} in the next 48 h` : 'All selected values stay at 0 kt for the next 48 h'}</text>}
+    {series.map(s => <path key={s.key} d={path(s.values)} fill="none" stroke={s.light} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />)}
+    <line x1={x(mark)} x2={x(mark)} y1={t} y2={H - b} className="ov-selected" />
+    {series.map(s => s.values[mark] === null ? null : <circle key={s.key} cx={x(mark)} cy={y(s.values[mark]!)} r="4" fill={s.light} stroke="#fff" strokeWidth="2" />)}
+    <rect x={l} y={t} width={W - l - r} height={H - t - b} fill="transparent" style={{ cursor: 'crosshair' }} />
   </svg>;
+}
+
+function WindCard({ slots, selected }: { slots: Slot[]; selected: number }) {
+  const [keys, setKeysState] = useState<OvKey[]>(storedOv), [hover, setHover] = useState<number | null>(null);
+  const setKeys = (k: OvKey[]) => { setKeysState(k); try { localStorage.setItem(OV_STORE, JSON.stringify(k)); } catch { /* private mode */ } };
+  const toggle = (key: OvKey) => { const next = keys.includes(key) ? keys.filter(k => k !== key) : [...keys, key]; if (next.length) setKeys(OV_KEYS.filter(k => next.includes(k))); };
+  const all = keys.length === OV_KEYS.length, at = hover ?? selected, slot = slots[Math.min(at, slots.length - 1)];
+  const title = keys.length === 1 ? OV_SERIES.find(s => s.key === keys[0])!.label : keys.length === 2 && keys.includes('tailwind') && keys.includes('landing') ? 'Tailwind' : 'Wind';
+  return <section className="ov-card" aria-label="Wind next 48 hours">
+    <div className="ov-card-head"><h2>{title} · 48 h</h2><span className="ov-muted">kt · limits dashed</span></div>
+    <div className="ov-series" role="group" aria-label="Wind quantities shown">
+      <button className={all ? 'is-active' : ''} aria-pressed={all} onClick={() => setKeys(all ? ['tailwind', 'landing'] : OV_KEYS)}>All</button>
+      {OV_SERIES.map(s => <button key={s.key} className={keys.includes(s.key) ? 'is-active' : ''} aria-pressed={keys.includes(s.key)} onClick={() => toggle(s.key)}><i style={{ background: s.light }} />{s.label}</button>)}
+    </div>
+    <WindChart slots={slots} selected={selected} keys={keys} hover={hover} onHover={setHover} />
+    <div className="ov-legend ov-readout"><span className="ov-readout-time">{slot ? dayClock(slot.time) : '—'}</span>{OV_SERIES.filter(s => keys.includes(s.key)).map(s => { const v = slot ? ovValue(s.key, slot) : null; return <span key={s.key}><i style={{ background: s.light }} />{s.key === 'landing' && slot?.od ? `Landing tailwind ${slot.od}` : s.label} <b>{v === null ? '—' : v.toFixed(1)}</b></span>; })}</div>
+  </section>;
 }
 
 export default function AirportOverview({ dataset, now, connectionError, onOpenMap, onWinter }: { dataset: WindDataset; now: number; connectionError: boolean; onOpenMap: () => void; onWinter: () => void }) {
@@ -235,11 +272,7 @@ export default function AirportOverview({ dataset, now, connectionError, onOpenM
       </section>
     </div>
     <div className="ov-bottom">
-      <section className="ov-card" aria-label="Tailwind next 48 hours">
-        <div className="ov-card-head"><h2>Tailwind · 48 h</h2><span className="ov-muted">kt · limits dashed</span></div>
-        <TailwindChart slots={slots} selected={pick} />
-        <div className="ov-legend"><span><i style={{ background: '#3b82e0' }} />Take-off runway 18</span><span><i style={{ background: '#b04fd0' }} />Landing 07/25 (forecast direction)</span></div>
-      </section>
+      <WindCard slots={slots} selected={pick} />
       <section className="ov-card" aria-label="Snow per 6-hour window">
         <div className="ov-card-head"><h2>Snow per 6-hour window</h2><button className="ov-link" onClick={onWinter}>Winter service<Icon name="arrow" size={14} /></button></div>
         {windows.length ? <div className="ov-windows">{windows.map(w => <div key={w.h.valid_time}><span>{w.label}</span><span className="ov-bar"><i style={{ width: `${Math.round((w.p ?? 0) * 100)}%`, background: w.p !== null && w.p >= threshold ? '#2c6bc4' : '#9cc6f2' }} /><b style={{ left: `${threshold * 100}%` }} /></span><strong>{pct(w.p)}</strong></div>)}</div>
