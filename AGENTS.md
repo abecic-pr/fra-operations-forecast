@@ -79,3 +79,18 @@ The challenge PDF remains the record of the original requirements. Product work 
 - unseen-winter evaluation at FRA;
 - observed weather is kept separate from service orders;
 - no invented labels or accuracy.
+
+## Map focus: whole airport, desktop first (14 Dec 2026)
+
+On 14 Dec 2026 Philipp said the map no longer looks only at RWY 18 but at the whole airport. The "Westbound" badge and the "Runway 18 / Other runways" switch are not needed.
+
+The canvas now shows one "Flughafen FRA" panel on the right. It contains:
+- the operating direction, with its basis and the next change;
+- runway 18 as one status row;
+- the wind forecast.
+
+Runway labels are short, for example "25C ↗" and "25L ↘".
+
+RWY 18 usability stays a required output inside that panel. This replaces "RWY 18 primary focus" for the map layout only.
+
+A mobile view is not needed for now (Philipp, 14 Dec 2026).
