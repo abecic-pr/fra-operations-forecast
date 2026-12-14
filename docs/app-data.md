@@ -210,3 +210,13 @@ Philipp asked for the operating direction to be live. The forecast snapshot only
 The map panel polls every 20 s. Under the operating direction it shows "DFS 25 since …" and "ADS-B 25 · 5 of 5 moves · 30 min" with "Match" or "Differs". For "now" the panel's direction uses the live DFS value ("reported live"); forecast hours are unchanged.
 
 Limits: the ADS-B runway log only covers time the server was polled, and on serverless hosts each instance starts empty, so `observed` can say "too few moves" right after a cold start. DFLD (the noise-monitoring site) is not used live: its direction comes from Fraport data at half-hour resolution, its terms allow private non-commercial use only, and the host is not reachable from this environment.
+
+## 3D airport prototype (canvas only, 14 December 2026)
+
+Philipp asked for an experimental 3D model of the airport surroundings with real topography to show the wind more precisely. It is a canvas artboard ("3D-Flughafen · Wind über dem Gelände"), not part of the app yet. Raw WebGL, no library.
+
+- Terrain: Terrain Tiles on AWS Open Data (terrarium, z13; mostly SRTM/EU-DEM), resampled to a 241 × 167 grid (about 100 m) over 24.3 × 16.7 km around FRA. Heights 82–366 m.
+- Imagery: Esri World Imagery z14. Runways and terminals: the app's OpenStreetMap geometry; terminal height is a flat 20 m (no measured heights).
+- Wind: DWD ICON-D2 via Open-Meteo at 10, 80, 120 and 180 m on a 9 × 7 grid, 25 hourly steps, one snapshot. Particles keep their height above ground; the wind is not adjusted to the terrain.
+
+Next steps, not started: terrain-aware downscaling (for example WindNinja); Hessen DGM1 and LoD2 buildings (needs the host `gds.hessen.de`); live wind instead of the snapshot.
