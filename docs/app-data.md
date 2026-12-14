@@ -220,3 +220,10 @@ Philipp asked for an experimental 3D model of the airport surroundings with real
 - Wind: DWD ICON-D2 via Open-Meteo at 10, 80, 120 and 180 m on a 9 × 7 grid, 25 hourly steps, one snapshot. Particles keep their height above ground; the wind is not adjusted to the terrain.
 
 Next steps, not started: terrain-aware downscaling (for example WindNinja); Hessen DGM1 and LoD2 buildings (needs the host `gds.hessen.de`); live wind instead of the snapshot.
+
+### Update: WindNinja terrain wind and canvas rendering (14 December 2026)
+
+- The artboard has a switch "Gelände (WindNinja)" (default) / "Modell (ICON-D2)". `scene.json` gains `wind_terrain`: WindNinja (firelab/windninja, built from source, mass-conserving solver), one run per hour and height, initialised with the ICON-D2 domain-average wind, vegetation class `trees` for the whole domain, 150 m mesh, sampled onto 49 × 35 points. Scripts: `scripts/airport3d/`.
+- Check at 11 UTC, 10 m: WindNinja 3.7–6.6 kt and 213–242° across the area (ICON-D2 4.3–7.5 kt). Higher up the terrain effect is smaller (180 m: 238–246°). Because the run starts from one average wind, it keeps the terrain effect but drops ICON-D2's own horizontal gradients.
+- The design canvas does not give artboards WebGL, and project images only load through `fetch`. The artboard now loads the imagery with `fetch` and draws with Canvas 2D when WebGL is missing (100 m ground cells, coarser while dragging); WebGL is used where the browser offers it.
+- The 3D view is not in the app and so not on Vercel.
