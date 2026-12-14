@@ -198,3 +198,15 @@ Runway labels on the map are short ("25C ↗", "25L ↘"). They use the departur
 The former "Other runways" content (parallel-runway next movement and tailwind) is no longer shown on the map. The air-traffic view covers the parallel runways with observed movements.
 
 No JSON change. Mobile layout is out of scope for now.
+
+## Live direction check (`/api/operations-live`, schema operations-live-0.1, 14 December 2026)
+
+Philipp asked for the operating direction to be live. The forecast snapshot only read the UNH page when the forecast was rebuilt; locally that was five days old. The new endpoint keeps two separate fields:
+
+- `reported`: the UNH page "Aktuelle Betriebsrichtung" (source DFS), polled at most every 3 minutes. Fields: `operating_direction`, `since`, `observed_at`, `status` (`live`, or `stale` when the last poll failed and the previous value is kept). A changed state is appended to `operations-snapshots.jsonl` where the host can write.
+- `observed`: take-offs and landings on 07L/25R, 07C/25C and 07R/25L seen in ADS-B over the last 30 minutes (the runway log plus aircraft at a runway now; one aircraft counts once). RWY 18 is not counted: it is departures-only and says nothing about 07/25. A direction is given only with at least 3 movements and at least 80 % in one direction; otherwise `status` is `too_few_movements`, `mixed` or `adsb_unavailable` and `direction` is null.
+- `agreement`: `agree`, `differ` or `unknown`. It compares the two; it is not a label and never overrides either.
+
+The map panel polls every 20 s. Under the operating direction it shows "DFS 25 since …" and "ADS-B 25 · 5 of 5 moves · 30 min" with "Match" or "Differs". For "now" the panel's direction uses the live DFS value ("reported live"); forecast hours are unchanged.
+
+Limits: the ADS-B runway log only covers time the server was polled, and on serverless hosts each instance starts empty, so `observed` can say "too few moves" right after a cold start. DFLD (the noise-monitoring site) is not used live: its direction comes from Fraport data at half-hour resolution, its terms allow private non-commercial use only, and the host is not reachable from this environment.

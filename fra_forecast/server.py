@@ -14,9 +14,11 @@ from .verification import comparison_payload, remember_forecast
 from .wind_ml import MODEL_VERSION
 
 
-def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, serve_stale_seconds=3600, refresh_wait_seconds=240, aircraft_fetch=None):
+def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, serve_stale_seconds=3600, refresh_wait_seconds=240, aircraft_fetch=None, unh_fetch=None):
     if aircraft_fetch is None:
         from .aircraft import fetch_url as aircraft_fetch
+    if unh_fetch is None:
+        from .aircraft import fetch_url as unh_fetch
     data_dir = Path(data_dir)
     presentation = Path(__file__).parent / "presentation"
     refresh_lock = threading.Lock()
@@ -117,6 +119,9 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, 
             if urlsplit(self.path).path == "/api/aircraft":
                 from . import aircraft
                 return self.send_json(200, aircraft.snapshot(data_dir, aircraft_fetch))
+            if urlsplit(self.path).path == "/api/operations-live":
+                from . import aircraft, operations_live
+                return self.send_json(200, operations_live.snapshot(data_dir, unh_fetch, aircraft.snapshot(data_dir, aircraft_fetch)))
             if urlsplit(self.path).path == '/api/weather-bot/status':
                 return self.send_json(200, weather_bot.status())
             if urlsplit(self.path).path == '/api/weather-bot/preview':

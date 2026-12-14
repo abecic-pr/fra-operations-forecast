@@ -1222,3 +1222,20 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
   .has-traffic .layer-popover { left: 398px; max-height: calc(100% - 76px - 224px); }
 }
 @media (min-width: 1600px) { .has-traffic .layer-popover { left: 408px; } }
+
+/* Live direction check (operations-live-0.1): DFS-reported vs seen at the runways */
+.od-live { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 3px 10px; margin-top: -4px; padding: 8px 12px; border-radius: 14px; background: #ffffff0a; font-size: 11px; color: #c7d5ce; }
+.od-live.is-loading { grid-template-columns: auto 1fr; }
+.od-live-dot { grid-row: 1 / span 2; width: 8px; height: 8px; border-radius: 50%; background: #8fa39a; }
+.od-live.is-loading .od-live-dot { grid-row: auto; }
+.od-live[data-agreement="agree"] .od-live-dot { background: #4fd18b; box-shadow: 0 0 0 3px #4fd18b2e; animation: od-live-pulse 2.4s ease-in-out infinite; }
+.od-live[data-agreement="differ"] .od-live-dot { background: #f2b33d; box-shadow: 0 0 0 3px #f2b33d33; }
+@keyframes od-live-pulse { 50% { box-shadow: 0 0 0 6px #4fd18b00; } }
+@media (prefers-reduced-motion: reduce) { .od-live-dot { animation: none !important; } }
+.od-live-cell { grid-column: 2; display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; }
+.od-live-cell small { width: 40px; flex: none; font-size: 10.5px; color: #9fb1a9; }
+.od-live-cell b { font-size: 13px; font-weight: 600; color: #fff; }
+.od-live-cell em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.od-live-verdict { grid-column: 3; grid-row: 1 / span 2; padding: 3px 9px; border-radius: 999px; font-weight: 600; background: #ffffff12; white-space: nowrap; }
+.od-live-verdict.is-agree { color: #7fe0a8; background: #4fd18b1f; }
+.od-live-verdict.is-differ { color: #ffd07a; background: #f2b33d24; }

@@ -12,6 +12,7 @@ import { AircraftPositions, RunwayTimeline, RunwayUseLayer, TrafficPanel, scoped
 import { ObservationLayer } from './WinterLayers';
 import WindForecast from './WindForecast';
 import WindVectors from './WindVectors';
+import { OperationsLiveRow, useOperationsLive } from './OperationsLive';
 import { AirportDirectionLayer } from './AirportDirection';
 import { airportDirection, formatUtc, frameAt, runwayPresentation, windFromVector, type WindView } from './data/wind';
 import 'leaflet/dist/leaflet.css';
@@ -91,8 +92,12 @@ export default function AirportMap({onBack,traffic,focus:_focus,onFocus:_onFocus
   const speed=frame.eastKt===null||frame.northKt===null?null:Math.hypot(frame.eastKt,frame.northKt);
   const from=speed===null?null:windFromVector(frame.eastKt!,frame.northKt!);
   // Whole-airport focus (Philipp, 14 Dec 2026): one panel with the operating direction, runway 18 and the wind forecast.
-  const direction=airportDirection(dataset,hour,view.connectionError);
-  const odBasis=view.connectionError?'connection lost':hour===0?'reported':direction.source==='Independent OD model'?'learned model':'weather rule';
+  const opsLive=useOperationsLive();
+  const forecastDirection=airportDirection(dataset,hour,view.connectionError);
+  // Now: the live DFS-reported state (polled every 20 s) replaces the snapshot's, which can be hours old.
+  const liveReported=hour===0&&dataset.mode!=='demo'?opsLive.data?.reported?.operating_direction:undefined;
+  const direction=liveReported?{...forecastDirection,direction:liveReported,certainty:null}:forecastDirection;
+  const odBasis=liveReported?'reported live':view.connectionError?'connection lost':hour===0?'reported':direction.source==='Independent OD model'?'learned model':'weather rule';
   const odChange=direction.direction?dataset.frames.find(f=>Date.parse(f.validTime)>Date.parse(frame.validTime)&&f.operatingDirection&&f.operatingDirection!==direction.direction)??null:null;
   const next=frame.weatherState==='unknown'?undefined:(dataset.planningFrames??dataset.frames).find(point=>Date.parse(point.validTime)>Date.parse(frame.validTime)&&point.weatherState!==frame.weatherState&&point.weatherState!=='unknown');
   useEffect(()=>{
@@ -130,6 +135,7 @@ export default function AirportMap({onBack,traffic,focus:_focus,onFocus:_onFocus
           <span className="od-text" title={`${direction.basis} · ${direction.source}`}><b>{direction.direction?`Operating direction ${direction.direction}`:'Operating direction unavailable'}</b> · {odBasis}{direction.certainty!=null?` · ${Math.round(direction.certainty*100)} %`:''}</span>
           <span className="od-next"><span>{odChange?`Change to ${odChange.operatingDirection} at ${formatUtc(odChange.validTime)} UTC`:direction.direction?'No change in the forecast':'—'}</span><span className="od-key"><span className="is-departure">↗ dep</span> <span className="is-landing">↘ ldg</span></span></span>
         </div>
+        {dataset.mode!=='demo'&&<OperationsLiveRow live={opsLive.data} error={opsLive.error}/>}
         <div className={`rwy18-row runway-status tone-${presentation.tone}`} title={presentation.detail+(hour===0?` ${dataset.currentObservationNote??''}`:'')}>
           <span className="rwy18-pill">18</span>
           <span className="rwy18-text"><span className="rwy18-label"><span className="status-dot"/><span key={presentation.label} className="status-copy">{presentation.label}</span></span><small>{next?`Changes at ${formatUtc(next.validTime)} UTC`:'No change in the forecast'} · {dataset.mode==='demo'?'simulated':'weather only'}</small></span>
