@@ -17,10 +17,11 @@ import 'leaflet/dist/leaflet.css';
 
 type AirportProperties = { aeroway: string; ref?: string; name?: string; osmUrl: string };
 const airportBounds: L.LatLngBoundsExpression = [[49.996,8.505],[50.054,8.595]];
-const approachBounds: L.LatLngBoundsExpression = [[49.78,8.18],[50.28,8.96]];
-function fitRunway(map: L.Map, bounds: L.LatLngBoundsExpression = airportBounds) {
+// Airport with all four runways filling the free map area while traffic is shown.
+const approachBounds: L.LatLngBoundsExpression = [[49.995,8.49],[50.055,8.61]];
+function fitRunway(map: L.Map, bounds: L.LatLngBoundsExpression = airportBounds, left = 100) {
   const size=map.getSize(), compact=size.x<=900;
-  map.fitBounds(bounds,{paddingTopLeft:[compact?70:100,90],paddingBottomRight:[compact?40:Math.min(540,size.x*.4),compact?size.y*.56:100],maxZoom:15,animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches,duration:.45});
+  map.fitBounds(bounds,{paddingTopLeft:[compact?70:left,90],paddingBottomRight:[compact?40:Math.min(540,size.x*.4),compact?size.y*.56:100],maxZoom:15,animate:!window.matchMedia('(prefers-reduced-motion: reduce)').matches,duration:.45});
 }
 export default function AirportMap({onBack,traffic,focus,onFocus,planning,...view}:WindView&{planning:PlanningControl;onBack:()=>void;traffic:TrafficControl;focus:'runway18'|'airport';onFocus:(value:'runway18'|'airport')=>void}) {
   const {dataset,hour}=view;
@@ -40,7 +41,7 @@ export default function AirportMap({onBack,traffic,focus,onFocus,planning,...vie
   const observations=useWinter(showObs&&!showSnow,dataset.generatedAt);
   const selectAircraft=useCallback((hex:string)=>setSelectedAircraft(current=>current===hex?null:hex),[]);
   const focusAircraft=useCallback((a:Aircraft)=>{setSelectedAircraft(a.hex);map.current?.flyTo([a.latitude,a.longitude],Math.max(map.current.getZoom(),11),{duration:.6});},[]);
-  function toggleTraffic(next:boolean){setShowTraffic(next);setSelectedAircraft(null);if(next&&map.current)fitRunway(map.current,approachBounds);}
+  function toggleTraffic(next:boolean){setShowTraffic(next);setSelectedAircraft(null);if(next&&map.current)fitRunway(map.current,approachBounds,460);}  // 460: room for the traffic panel
   function dragSplit(event:ReactPointerEvent<HTMLDivElement>){
     const host=(event.currentTarget.parentElement as HTMLElement).getBoundingClientRect(),stacked=host.width<=900;
     event.currentTarget.setPointerCapture(event.pointerId);
