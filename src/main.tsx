@@ -1,5 +1,5 @@
 import {examplePlan} from './data/planning';
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, Suspense, lazy, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { inject } from '@vercel/analytics';
 import AirportMap from './AirportMap';
@@ -10,7 +10,7 @@ import WinterDashboard from './WinterDashboard';
 import OperationsOverview from './OperationsOverview';
 import AirportOverview from './AirportOverview';
 import StartupScreen from './StartupScreen';
-import Airport3D from './Airport3D';
+const Airport3D = lazy(() => import('./Airport3D')); // loaded only when the 3D mode opens
 import { backendWindProvider, airportDirection, formatUtc, frameAt, type WindDataset, type WindProvider } from './data/wind';
 import './styles.css';
 
@@ -46,7 +46,7 @@ function App() {
   useEffect(()=>{if(!playing)return;const id=window.setInterval(()=>setHour(previous=>previous+.25>horizon?0:previous+.25),400);return()=>clearInterval(id);},[playing,horizon]);
   function changeMode(next:'overview'|'dashboard'|'map'|'winter'|'3d'){setMode(next);window.history.replaceState(null,'',`#${next}`);}
   const traffic=useTraffic(now,dataset?airportDirection(dataset,0).direction:null);
-  if(mode==='3d')return <Airport3D onBack={()=>changeMode('overview')}/>;
+  if(mode==='3d')return <Suspense fallback={<main className="fra3d-boot">Loading 3D view …</main>}><Airport3D onBack={()=>changeMode('overview')}/></Suspense>;
   if(!dataset)return <StartupScreen error={error}/>;
   const example=examplePlan(exampleAt),activeDataset=planningPreview?example.dataset:dataset;
   const planning={board:planningPreview?example.board:traffic.board,preview:planningPreview,onPreview:()=>{setPlanningPreview(v=>!v);setExampleAt(Date.now());setHour(0);setPlaying(false);setSelectedWindow(null);setProposals([]);},selected:selectedWindow,onSelect:setSelectedWindow,proposals,onProposal:(id:string)=>setProposals(ids=>ids.includes(id)?ids.filter(v=>v!==id):[...ids,id])};
