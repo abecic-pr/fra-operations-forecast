@@ -3,7 +3,8 @@ import numpy as np
 from osgeo import gdal, osr
 gdal.UseExceptions()
 WN = os.path.abspath('windninja/build/src/cli/WindNinja_cli')
-scene = json.load(open('../d2/out/scene.json')); w = scene['wind']
+SCENE = sys.argv[1] if len(sys.argv) > 1 else '../fra3d/scene.json'  # scene to read and update
+scene = json.load(open(SCENE)); w = scene['wind']
 lv, times, n = w['levels_m'], w['times'], w['nx'] * w['ny']
 os.makedirs('runs', exist_ok=True)
 # local sampling grid over the 3D extent (row 0 = south, like the ICON grid)
@@ -54,5 +55,5 @@ scene['wind_terrain'] = {'model': 'WindNinja (mass-conserving, firelab/windninja
     'mesh_m': 150, 'vegetation': 'trees (one class for the whole domain)', 'dem': 'Terrain Tiles (terrarium z13) warped to UTM 32N, 60 m',
     'times': times, 'levels_m': lv, 'nx': NXS, 'ny': NYS, 'lon': w['lon'], 'lat': w['lat'],
     'note': 'u east, v south in kt; grid row 0 = south latitude', 'u': U, 'v': V, 'inputs': inputs}
-json.dump(scene, open('../d2/out/scene.json', 'w'), separators=(',', ':'))
-print('done', len(U), os.path.getsize('../d2/out/scene.json'))
+json.dump(scene, open(SCENE, 'w'), separators=(',', ':'))
+print('done', len(U), os.path.getsize(SCENE))

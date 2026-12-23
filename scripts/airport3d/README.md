@@ -19,4 +19,4 @@ Builds the data for the canvas artboard "3D-Flughafen · Wind über dem Gelände
 7. `6b_icon_d2_to_scene.py raw/ RUN scene_in.json scene_out.json` (needs `pip install eccodes`): maps the native triangular grid to the 9 × 8 scene grid (inverse-distance weighting of the 4 nearest cells; WW uses the nearest cell only).
    - Wind at 80, 120 and 180 m is interpolated between model levels, using HHL.
    - It writes `wind` and `weather` and drops the old `wind_terrain`.
-   - Then run step 4 (`3_run_windninja.py`) on the new scene.
+   - Then run `3_run_windninja.py <scene_out.json>` on the new scene.
