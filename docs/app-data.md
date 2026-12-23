@@ -261,3 +261,25 @@ Philipp said the real-height version still looked like a flat map. Changes:
   - wind: a new ICON-D2 snapshot on a 9 × 8 grid, 14 Dec 14 UTC to 15 Dec 14 UTC;
   - WindNinja: 100 new runs on the larger DEM.
 - New view preset "Skyline" and the labels "Frankfurt" and "Niederrad". Script for the wind fetch: `scripts/airport3d/1b_fetch_wind.py`.
+
+### Update: precipitation, clouds and weather in the 3D prototype (23 December 2026)
+
+Philipp asked to extend the weather model with precipitation and similar fields. What changed:
+- **Data source:** wind and weather now come directly from DWD Open Data, ICON-D2 run 23 Dec 18 UTC, hours 0–24, on the native grid. Open-Meteo had hit its daily request limit. DWD has moved its NWP files to `weather/nwp/v1/m/icon-d2/p/<VAR>/…`; the old `weather/nwp/icon-d2/grib/` path returns 404.
+- **New `weather` block in `fra3d-scene.json`** (9 × 8 grid, same times as `wind`), all forecast values, not observations:
+  - hourly precipitation and snow (differences of TOT_PREC and SNOW_GSP+SNOW_CON);
+  - CLCL, CLCM, CLCH and CLCT;
+  - CEILING (m above mean sea level);
+  - VMAX_10M gusts;
+  - T_2M;
+  - HZEROCL;
+  - WW;
+  - LPI.
+- **WindNinja:** re-run on the new wind.
+- **Artboard:**
+  - a "Wetter" switch with "Niederschlag" and "Wolken";
+  - falling rain streaks and snow dots near the camera, with density tied to the model rate (1.5 mm/h fills the pool; fall speed is for the eye, not to scale);
+  - a patchy cloud sheet at CEILING height, with opacity from low and mid cloud cover broken up by a fixed noise pattern (illustration, not cloud structure);
+  - a "Wetter am Flughafen" block with values at the airport centre and an hourly precipitation bar chart (rain and snow stacked; clicking a bar selects that hour).
+- **Not done:** the DWD radar is not wired in. Observed precipitation (RADOLAN/RV composite on `weather/radar/`) would be a separate, clearly labelled observed layer.
+- **Scripts:** `scripts/airport3d/6a_fetch_icon_d2.py` and `6b_icon_d2_to_scene.py`.
