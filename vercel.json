@@ -10,7 +10,7 @@
     "api/index.py": {
       "maxDuration": 300,
       "includeFiles": "deployment-data/**",
-      "excludeFiles": "{node_modules/**,src/**,public/**,branding/**,output/**,tests/**,.venv/**,data/**,**/tests/**,**/__pycache__/**}"
+      "excludeFiles": "{node_modules/**,src/**,public/**,dist/**,branding/**,output/**,tests/**,.venv/**,data/**,**/tests/**,**/__pycache__/**}"
     }
   },
   "rewrites": [
