@@ -283,3 +283,24 @@ Philipp asked to extend the weather model with precipitation and similar fields.
   - a "Wetter am Flughafen" block with values at the airport centre and an hourly precipitation bar chart (rain and snow stacked; clicking a bar selects that hour).
 - **Not done:** the DWD radar is not wired in. Observed precipitation (RADOLAN/RV composite on `weather/radar/`) would be a separate, clearly labelled observed layer.
 - **Scripts:** `scripts/airport3d/6a_fetch_icon_d2.py` and `6b_icon_d2_to_scene.py`.
+
+### Update: 3D view in the app (23 December 2026)
+
+Philipp asked to have the 3D model with precipitation on Vercel, built from this branch, not `main`.
+- **Where:** a new app mode **3D** (`#3d`), the fifth button in the header menu.
+- **Code:**
+  - `src/Airport3D.tsx` holds the panels in React.
+  - `src/airport3d/engine.js` is the renderer, ported from the canvas artboard: WebGL, with Canvas 2D as fallback. The canvas runtime is replaced by a small state shim. The view now follows the window size, and the labels are in English like the rest of the app.
+- **Data:** a static snapshot in `public/airport3d/`, about 6.6 MB:
+  - `fra3d-scene.json`: terrain, ICON-D2 run 23 Dec 18 UTC, WindNinja wind and the `weather` block;
+  - `fra3d-buildings.json`;
+  - `fra3d-sat.jpg`.
+  It is not refreshed live. The page says so under "Sources and limits". To refresh it, run `scripts/airport3d` steps 6a/6b and then WindNinja, and copy the three files.
+- **Separate from the forecast models:** the 3D page does not touch the backend or the ML models. The ICON-D2 precipitation here is shown as a forecast. It is not yet a model input; see the open item below.
+- **Local checks:** `npm run build` passes. The page was checked in Chromium with WebGL at 1440×900 and 1100×760:
+  - precipitation and cloud layers render;
+  - the bar chart selects the hour;
+  - the "Overview" link returns to the overview.
+- **Open item:** precipitation as a component of the forecast models. Two parts:
+  - The winter model already uses ICON-EU precipitation.
+  - The runway-direction model does not use precipitation. Adding it would need archived forecast runs with forecast-time inputs and an unseen-period evaluation.

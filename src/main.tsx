@@ -10,6 +10,7 @@ import WinterDashboard from './WinterDashboard';
 import OperationsOverview from './OperationsOverview';
 import AirportOverview from './AirportOverview';
 import StartupScreen from './StartupScreen';
+import Airport3D from './Airport3D';
 import { backendWindProvider, airportDirection, formatUtc, frameAt, type WindDataset, type WindProvider } from './data/wind';
 import './styles.css';
 
@@ -19,7 +20,7 @@ const frankfurtClock=(at:number)=>new Intl.DateTimeFormat('en-GB',{timeZone:'Eur
 function App() {
   const [planningPreview,setPlanningPreview]=useState(false),[exampleAt,setExampleAt]=useState(Date.now()),[selectedWindow,setSelectedWindow]=useState<string|null>(null),[proposals,setProposals]=useState<string[]>([]);
   const [mapFocus,setMapFocus]=useState<'runway18'|'airport'>('runway18');
-  const [mode,setMode]=useState<'overview'|'dashboard'|'map'|'winter'>(()=>window.location.hash==='#map'?'map':window.location.hash==='#winter'?'winter':window.location.hash==='#dashboard'?'dashboard':'overview');
+  const [mode,setMode]=useState<'overview'|'dashboard'|'map'|'winter'|'3d'>(()=>window.location.hash==='#3d'?'3d':window.location.hash==='#map'?'map':window.location.hash==='#winter'?'winter':window.location.hash==='#dashboard'?'dashboard':'overview');
   const [dataset,setDataset]=useState<WindDataset|null>(null),[error,setError]=useState(false);
   const [now,setNow]=useState(Date.now()),[refreshing,setRefreshing]=useState(false);
   const [hour,setHour]=useState(0),[horizon,setHorizon]=useState(12),[playing,setPlaying]=useState(false);
@@ -43,8 +44,9 @@ function App() {
     }catch{if(!signal?.aborted)setError(true);}finally{if(!signal?.aborted)setRefreshing(false);}
   }
   useEffect(()=>{if(!playing)return;const id=window.setInterval(()=>setHour(previous=>previous+.25>horizon?0:previous+.25),400);return()=>clearInterval(id);},[playing,horizon]);
-  function changeMode(next:'overview'|'dashboard'|'map'|'winter'){setMode(next);window.history.replaceState(null,'',`#${next}`);}
+  function changeMode(next:'overview'|'dashboard'|'map'|'winter'|'3d'){setMode(next);window.history.replaceState(null,'',`#${next}`);}
   const traffic=useTraffic(now,dataset?airportDirection(dataset,0).direction:null);
+  if(mode==='3d')return <Airport3D onBack={()=>changeMode('overview')}/>;
   if(!dataset)return <StartupScreen error={error}/>;
   const example=examplePlan(exampleAt),activeDataset=planningPreview?example.dataset:dataset;
   const planning={board:planningPreview?example.board:traffic.board,preview:planningPreview,onPreview:()=>{setPlanningPreview(v=>!v);setExampleAt(Date.now());setHour(0);setPlaying(false);setSelectedWindow(null);setProposals([]);},selected:selectedWindow,onSelect:setSelectedWindow,proposals,onProposal:(id:string)=>setProposals(ids=>ids.includes(id)?ids.filter(v=>v!==id):[...ids,id])};
@@ -52,7 +54,7 @@ function App() {
   const view={dataset:activeDataset,hour,horizon,playing,onHour:setHour,onHorizon:(value:number)=>{setHorizon(value);setHour(previous=>Math.min(previous,value));},onPlaying:setPlaying,now,connectionError:planningPreview?false:error,refreshing,onRefresh:()=>void refreshSources()};
   const openRunwayMap=()=>{setMapFocus('runway18');changeMode('map');};
   const openAirportMap=()=>{setMapFocus('airport');changeMode('map');};
-  const hero=<header className="dashboard-hero"><h1>Weather<br/>Operations</h1><nav className="segmented mode-switch" aria-label="App mode"><button className={mode==='overview'?'is-active':''} aria-pressed={mode==='overview'} onClick={()=>changeMode('overview')}>Overview</button><button className={mode==='dashboard'?'is-active':''} aria-pressed={mode==='dashboard'} onClick={()=>changeMode('dashboard')}>Runway 18</button><button aria-pressed="false" onClick={openRunwayMap}>Map view</button><button className={mode==='winter'?'is-active':''} aria-pressed={mode==='winter'} onClick={()=>changeMode('winter')}>Winter service</button></nav><span className="dashboard-location">Frankfurt Airport<span>{frankfurtClock(now)}</span></span></header>;
+  const hero=<header className="dashboard-hero"><h1>Weather<br/>Operations</h1><nav className="segmented mode-switch" aria-label="App mode"><button className={mode==='overview'?'is-active':''} aria-pressed={mode==='overview'} onClick={()=>changeMode('overview')}>Overview</button><button className={mode==='dashboard'?'is-active':''} aria-pressed={mode==='dashboard'} onClick={()=>changeMode('dashboard')}>Runway 18</button><button aria-pressed="false" onClick={openRunwayMap}>Map view</button><button className={mode==='winter'?'is-active':''} aria-pressed={mode==='winter'} onClick={()=>changeMode('winter')}>Winter service</button><button aria-pressed="false" onClick={()=>changeMode('3d')}>3D</button></nav><span className="dashboard-location">Frankfurt Airport<span>{frankfurtClock(now)}</span></span></header>;
   if(mode==='winter')return <main className="dashboard">{hero}<WinterDashboard version={dataset.generatedAt} now={now}/><footer className="dashboard-footer"><span>Winter service · provisional rule baseline, not Fraport's definitions.</span><span className="footer-links"><a href="#map" onClick={e=>{e.preventDefault();changeMode('map');}}>Snow radar on the map →</a><a href="/data-sources#winter">Data sources →</a></span><span>Frankfurt · 48-hour outlook</span></footer></main>;
   if(mode==='overview')return <main className="dashboard">{hero}<AirportOverview dataset={dataset} now={now} connectionError={error} onOpenMap={openAirportMap} onWinter={()=>changeMode('winter')}/><footer className="dashboard-footer"><span>Airport overview · weather suitability, not official runway status.</span><span className="footer-links"><a href="/how-it-works">How our ML works →</a><a href="/data-sources">Data sources →</a></span><span>Frankfurt · 48-hour outlook</span></footer></main>;
   if(mode==='map')return <AirportMap {...view} planning={planning} traffic={traffic} focus={mapFocus} onFocus={setMapFocus} onBack={()=>changeMode('overview')}/>;
