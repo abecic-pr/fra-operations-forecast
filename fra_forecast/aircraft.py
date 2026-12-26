@@ -262,8 +262,12 @@ def parse(payload, fetched_at, index, now):
     return rows
 
 
-def snapshot(data_dir, fetch, now=None, max_age=4):
-    """Cached live snapshot; fetch() returns the raw response bytes. Failures are reported, not hidden."""
+def snapshot(data_dir, fetch, now=None, max_age=4, keep=30):
+    """Cached live snapshot; fetch() returns the raw response bytes.
+
+    adsb.lol sometimes answers HTTP 429. A failed fetch returns the last good snapshot, with its own time stamps, for up to keep seconds;
+    after that the failure is reported and no aircraft are returned.
+    """
     with _lock:
         if _cache["value"] is not None and time.monotonic() - _cache["at"] < max_age:
             return _cache["value"]
@@ -278,6 +282,8 @@ def snapshot(data_dir, fetch, now=None, max_age=4):
             source["status"] = "available"
             events = record_events(rows, _events, now)
         except (OSError, ValueError) as exc:
+            if max_age and _cache["value"] is not None and time.monotonic() - _cache["at"] < keep:
+                return _cache["value"]
             rows, source["status"], source["error"] = [], "unavailable", str(exc)[:200]
             events = list(_events)
         value = {"schema_version": "aircraft-0.1", "generated_at": iso(now), "source": source,

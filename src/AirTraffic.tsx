@@ -54,13 +54,13 @@ const PHASE: Record<RunwaySeen['phase'], string> = { takeoff_roll: 'take-off rol
 export const runwayText = (r: RunwaySeen | undefined | null) => r ? `RWY ${r.runway} · ${PHASE[r.phase]}` : null;
 /** Positions move on by speed and track between polls, at most 20 s: an estimate, marked as such in the panel. */
 const MAX_EXTRAPOLATE_S = 20;
-function advanced(a: Aircraft, now: number): [number, number] {
+export function advanced(a: Aircraft, now: number): [number, number] {
   if (a.on_ground || a.ground_speed_kt === null || a.track_deg === null) return [a.latitude, a.longitude];
   const s = Math.min(MAX_EXTRAPOLATE_S, Math.max(0, (now - Date.parse(a.observed_at)) / 1000)), metres = a.ground_speed_kt * 0.5144 * s, rad = a.track_deg * Math.PI / 180;
   return [a.latitude + metres * Math.cos(rad) / 110_540, a.longitude + metres * Math.sin(rad) / (111_320 * Math.cos(a.latitude * Math.PI / 180))];
 }
 const altitude = (a: Aircraft) => a.on_ground ? 'Ground' : a.altitude_ft === null ? '—' : a.altitude_ft >= 6000 ? `FL${Math.round(a.altitude_ft / 100).toString().padStart(3, '0')}` : `${Math.round(a.altitude_ft / 100) * 100} ft`;
-const fresh = (a: Aircraft, now: number) => now - Date.parse(a.observed_at) <= MAX_AGE;
+export const fresh = (a: Aircraft, now: number) => now - Date.parse(a.observed_at) <= MAX_AGE;
 
 /** Plane markers on a map; colour from the matched board movement, grey when unmatched. Markers persist and glide between polls. */
 export function AircraftPositions({ map, data, selected, onSelect, now, runways, filter = 'all' }: { map: L.Map | null; data: AircraftData | null; selected: string | null; onSelect: (hex: string) => void; now: number; runways?: RunwayMemory; filter?: TrafficFilter }) {

@@ -119,6 +119,19 @@ class RunwayEventTests(unittest.TestCase):
         self.assertTrue(aircraft.fra_related({**base, "latitude": 51.0, "longitude": 9.0, "altitude_ft": 30000, "distance_nm": 59,
                                               "board_flight": {"number": "LH 1"}}))
 
+    def test_short_failure_keeps_last_snapshot_with_its_time(self):
+        def broken(url):
+            raise OSError("HTTP Error 429")
+        with tempfile.TemporaryDirectory() as folder:
+            aircraft._cache.update(at=0.0, value=None)
+            good = aircraft.snapshot(folder, lambda url: json.dumps(PAYLOAD).encode(), now=NOW)
+            aircraft._cache["at"] -= 10  # past max_age, within keep
+            self.assertIs(aircraft.snapshot(folder, broken), good)
+            aircraft._cache["at"] -= 30  # past keep: the failure shows
+            late = aircraft.snapshot(folder, broken)
+            self.assertEqual((late["source"]["status"], late["aircraft"]), ("unavailable", []))
+            aircraft._cache.update(at=0.0, value=None)
+
 
 if __name__ == "__main__":
     unittest.main()

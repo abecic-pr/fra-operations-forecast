@@ -304,3 +304,16 @@ Philipp asked to have the 3D model with precipitation on Vercel, built from this
 - **Open item:** precipitation as a component of the forecast models. Two parts:
   - The winter model already uses ICON-EU precipitation.
   - The runway-direction model does not use precipitation. Adding it would need archived forecast runs with forecast-time inputs and an unseen-period evaluation.
+
+## Update: operations console in the app (26 Dec 2026)
+
+Requested by Philipp: the reduced console design from the canvas ("Ops-Konsole 2") with live data and a clock that is exact to the second. It opens with `#ops` or "Console" in the mode switch. The other views are unchanged. Files: `src/OpsConsole.tsx`, `src/data/ops.ts`, `src/ops.css`. No change to JSON fields.
+
+- **Sources and polling:** `/api/aircraft` 5 s, `/api/operations-live` 20 s, `/api/forecast` and `/api/traffic` 60 s, `POST /api/refresh` every 10 min. Polling pauses in a hidden tab. An older snapshot from another server instance never replaces a newer one.
+- **Clock:** UTC with seconds, Frankfurt time beside it. The device clock is corrected by the server's `Date` header if it is more than 2 s off.
+- **Status next to the clock:** "Live" only if every source is within its limit: aircraft 30 s, reported direction 6 min, METAR 45 min, forecast 25 min, flight board 25 min. Otherwise it names the late source and its age. Selecting it lists all ages.
+- **Failed aircraft poll:** the last positions stay, age visibly and drop out after 90 s. adsb.lol answered part of the requests with HTTP 429 in the development environment (26 Dec 2026), at 4 s and at 8 s spacing alike; whether Vercel is affected is not known. `/api/aircraft` therefore returns the last good snapshot, with its original time stamps, for up to 30 s after a failure and tries again on the next call.
+- **Time:** the first timeline cell is the measured METAR wind, the others are forecast hours. "Now" is not rated usable or not usable, because the backend does not rate a METAR without gusts.
+- **Headwind chart and "Tightest hour":** calculated from the mean forecast wind on the runway heading against the 10 kt landing or 15 kt departure limit. This is a rule value, not a probability.
+- **Aircraft shown:** FRA traffic only. Unmatched aircraft above 10,000 ft are left out. Altitudes below 5,000 ft are converted from pressure altitude to height above sea level with the measured QNH.
+- **Not included yet:** ground time, taxi routes and winter service.

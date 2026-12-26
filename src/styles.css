@@ -541,6 +541,7 @@ input[type="range"]:active::-moz-range-thumb { scale:1.18; box-shadow:0 0 0 5px 
 .segmented:has(>button:nth-child(4).is-active) { --selection:3; }
 .segmented:has(>button:nth-child(5)) { --segments:5; }
 .segmented:has(>button:nth-child(5).is-active) { --selection:4; }
+.segmented:has(>button:nth-child(6)) { --segments:6; }
 .dashboard-hero .mode-switch button { flex:1 1 0; }
 .dashboard-chart-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; align-items:stretch; }
 .dashboard-chart-grid .forecast-panel,.metric-forecast { background:#fff; color:#23395b; border:1px solid #ffffffb0; border-radius:24px; padding:21px 18px 15px; box-shadow:none; min-width:0; min-height:420px; display:flex; flex-direction:column; }
