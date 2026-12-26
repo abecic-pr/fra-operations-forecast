@@ -136,9 +136,11 @@ def _range(values):
 # ---- live snapshot for /api/direction-change
 
 GRID_POINT = 50.03798, 8.562265  # the ICON-D2 point the calibration belongs to
-FRESH_S, RETRY_S, WIND_KEEP_S = 600, 60, 3 * HOUR
+FRESH_S, ENSEMBLE_FRESH_S, RETRY_S, WIND_KEEP_S = 600, 1800, 60, 3 * HOUR
+MEMBERS = [""] + [f"_member{i:02d}" for i in range(1, 20)]
 _lock = threading.Lock()
 _wind = {"at": None, "tried": None, "series": None, "error": None}
+_ensemble = {"at": None, "tried": None, "members": None, "error": None}
 _station = {"at": None, "tried": None, "rows": [], "error": None}
 
 
@@ -150,30 +152,57 @@ def iso(t):
     return datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def fetch_wind(client):
+def _hourly(client, source, url):
     query = {"latitude": GRID_POINT[0], "longitude": GRID_POINT[1], "hourly": "wind_speed_10m,wind_direction_10m", "models": "icon_d2",
              "wind_speed_unit": "kn", "timezone": "UTC", "past_hours": 6, "forecast_hours": 30}
-    data, _ = client.json("forecast_direction_change", "https://api.open-meteo.com/v1/forecast?" + urlencode(query))
+    data, _ = client.json(source, url + "?" + urlencode(query))
     if abs(data["latitude"] - GRID_POINT[0]) > .005 or abs(data["longitude"] - GRID_POINT[1]) > .005 or data["hourly_units"]["wind_speed_10m"] != "kn":
         raise ValueError("Wind forecast is for another point or unit than the calibration")
-    h = data["hourly"]
-    series = [(_unix(t), s, d) for t, s, d in zip(h["time"], h["wind_speed_10m"], h["wind_direction_10m"]) if s is not None and d is not None]
+    return data["hourly"]
+
+
+def _series(h, member=""):
+    series = [(_unix(t), s, d) for t, s, d in zip(h["time"], h["wind_speed_10m" + member], h["wind_direction_10m" + member]) if s is not None and d is not None]
     if len(series) < 12:
         raise ValueError("Wind forecast is too short")
     return series
+
+
+def fetch_wind(client):
+    return _series(_hourly(client, "forecast_direction_change", "https://api.open-meteo.com/v1/forecast"))
+
+
+def fetch_ensemble(client):
+    """The 20 runs of ICON-D2-EPS at the same grid point."""
+    h = _hourly(client, "forecast_direction_change_ensemble", "https://ensemble-api.open-meteo.com/v1/ensemble")
+    return [_series(h, m) for m in MEMBERS]
+
+
+def ensemble(members, station, direction, now, model):
+    """Each run alone, calibrated like the single forecast and without added error: {runs, to_change, tailwind_kt: {t: [kt on 25]}}.
+    The runs lie too close together to be a probability: over 3 days in Dec 2026 they held 56 % of the measured hours, the error paths 72 % in their test."""
+    alone = {**model, "error_paths_kt": [[0.0]]}
+    runs = [z for m in members if (z := forecast(m, station, direction, last_closing(now), now, model=alone))]
+    if len(runs) < len(members):
+        return None
+    hours = set.intersection(*(set(z["tailwind_kt"]) for z in runs))
+    return {"runs": len(runs), "to_change": sum(z["probability"] >= .5 for z in runs), "tailwind_kt": {t: [z["tailwind_kt"][t] for z in runs] for t in hours}}
 
 
 def fetch_station(client, now):
     from .sources import dwd_observations
     day = datetime.fromtimestamp(now, timezone.utc)
     rows = dwd_observations(client, day - timedelta(hours=8), day + timedelta(minutes=1))
-    return [(_unix(r["valid_time"]), r["wind_speed_kt"], r["wind_from_deg_true"]) for r in rows
+    rows = [(_unix(r["valid_time"]), r["wind_speed_kt"], r["wind_from_deg_true"]) for r in rows
             if r.get("wind_speed_kt") is not None and r.get("wind_from_deg_true") is not None and str(r.get("wind_quality_code")) in {"2", "3"}]
+    if not rows:  # the reader skips a missing file of the current day without an error
+        raise ValueError("No station wind of the last 8 hours")
+    return rows
 
 
-def _keep_fresh(store, key, fetch, now):
-    """Refreshes a source every 10 minutes; a failure keeps the last value with its age and is retried after a minute."""
-    if (store["at"] is None or now - store["at"] >= FRESH_S) and (store["tried"] is None or now - store["tried"] >= RETRY_S):
+def _keep_fresh(store, key, fetch, now, every=FRESH_S):
+    """Refreshes a source every 10 minutes (the ensemble every 30); a failure keeps the last value with its age and is retried after a minute."""
+    if (store["at"] is None or now - store["at"] >= every) and (store["tried"] is None or now - store["tried"] >= RETRY_S):
         store["tried"] = now
         try:
             store[key] = fetch()
@@ -190,12 +219,13 @@ def last_closing(now):
     return t
 
 
-def build(series, station, direction, now, model=None):
+def build(series, station, direction, now, model=None, members=None):
     """The payload for one moment. Tailwinds count for the direction in use."""
     model = model or load()
     z = forecast(series, station, direction, last_closing(now), now, model=model)
     if z is None:
         return None
+    runs = ensemble(members, station, direction, now, model) if members else None
     sign, chances, cross = 1 if direction == "25" else -1, dict(z["by_hour"]), {}
     points = calibrated(model, series)
     for p, q in zip(points, points[1:]):
@@ -210,9 +240,11 @@ def build(series, station, direction, now, model=None):
         ahead = None
         if t >= first and t in z["tailwind_kt"]:
             low, high = sorted(sign * v for v in z["range_kt"][t])
-            ahead = {**vector(z["tailwind_kt"][t], cross[t]), "low_kt": round(low, 1), "high_kt": round(high, 1)}
+            ahead = {**vector(z["tailwind_kt"][t], cross[t]), "low_kt": round(low, 1), "high_kt": round(high, 1),
+                     "ensemble_kt": [round(sign * v, 1) for v in runs["tailwind_kt"][t]] if runs and t in runs["tailwind_kt"] else None}
         hours.append({"from": iso(t), "operating": operating(t), "measured": seen, "forecast": ahead, "change_probability": round(chances[t], 4) if t in chances else None})
     return {"to": z["to"], "probability": round(z["probability"], 3), "alert": z["alert"], "from": iso(z["from"]), "middle": iso(z["middle"]), "until": iso(z["until"]),
+            "ensemble": runs and {"runs": runs["runs"], "to_change": runs["to_change"]},
             "tipping_point_kt": tipping_point(model, direction), "hours": hours}
 
 
@@ -224,22 +256,26 @@ def snapshot(data_dir, operations, now=None, client=None):
     with _lock:
         _keep_fresh(_wind, "series", lambda: fetch_wind(client), now)
         _keep_fresh(_station, "rows", lambda: fetch_station(client, now), now)
-        wind, station = dict(_wind), dict(_station)
+        _keep_fresh(_ensemble, "members", lambda: fetch_ensemble(client), now, ENSEMBLE_FRESH_S)
+        wind, station, members = dict(_wind), dict(_station), dict(_ensemble)
     reported, observed = operations.get("reported") or {}, operations.get("observed") or {}
     direction = reported.get("operating_direction") or observed.get("direction")
     usable = wind["series"] and now - wind["at"] <= WIND_KEEP_S
-    result = build(wind["series"], station["rows"], direction, now) if usable and direction else None
+    recent = members["members"] if members["members"] and now - members["at"] <= WIND_KEEP_S else None
+    result = build(wind["series"], station["rows"], direction, now, members=recent) if usable and direction else None
     reason = None if result else "Operating direction not known" if usable else "Wind forecast not available"
     latest = station["rows"][-1][0] if station["rows"] else None
     return {"schema_version": "direction-change-0.1", "generated_at": iso(now), "status": "available" if result else "unavailable", "reason": reason,
             "direction": direction, "direction_basis": "reported" if reported.get("operating_direction") else "adsb_movements" if direction else None, "direction_since": reported.get("since"),
             "horizon_hours": 24, "alert_from_probability": ALERT, "change": result,
             "sources": {"wind_forecast": {"name": "DWD ICON-D2 through Open-Meteo", "fetched_at": wind["at"] and iso(wind["at"]), "error": wind["error"]},
+                        "ensemble": {"name": "DWD ICON-D2-EPS, 20 runs, through Open-Meteo", "fetched_at": members["at"] and iso(members["at"]), "error": members["error"]},
                         "station_wind": {"name": "DWD station 1420, 10-minute mean", "latest": latest and iso(latest), "error": station["error"]}},
             "model": {"version": load()["version"], "evaluation": json.loads(EVALUATION.read_text())},
             "limitations": ["Probability of the next change of the operating direction, learned from recorded landings and take-offs; not an official DFS forecast.",
                             "Better at whether than at when: the span held 17 of 18 tested changes and is 7 h wide in the middle.",
                             "Between 70 and 90 % the model was too sure in the test: 13 of 25.",
                             "The wind range held 72 % of the measured hours in the test.",
+                            "The ensemble count is shown beside the probability and does not enter it: no archive exists to test it against past changes.",
                             "A change during the night closure is dated to the first hour of operation."]}
 

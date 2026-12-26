@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import json
 import unittest
+from unittest.mock import patch
 
 from fra_forecast import direction_change as D
 
@@ -57,14 +58,22 @@ class Snapshot(unittest.TestCase):
     OPS = {"reported": {"operating_direction": "25", "since": "2026-12-21T05:00:00Z"}, "observed": {"direction": "25"}}
 
     def setUp(self):
-        for store, key, empty in ((D._wind, "series", None), (D._station, "rows", [])):
+        for store, key, empty in ((D._wind, "series", None), (D._ensemble, "members", None), (D._station, "rows", [])):
             store.update({"at": None, "tried": None, "error": None, key: empty})
 
-    def client(self, speed=8, wind_from=70, fail=False, lat=D.GRID_POINT[0]):
+    def client(self, speed=8, wind_from=70, fail=False, lat=D.GRID_POINT[0], ensemble=None):
         class Fake:
             calls = 0
 
             def json(self, source, url):
+                if "ensemble" in source:
+                    if ensemble is None:
+                        raise OSError("ensemble offline")
+                    times = [t for t, _, _ in steady(0, 0)]
+                    hourly = {"time": [D.iso(t)[:16] for t in times]}
+                    for k, m in enumerate(D.MEMBERS):
+                        hourly["wind_speed_10m" + m], hourly["wind_direction_10m" + m] = [ensemble[k][0]] * len(times), [ensemble[k][1]] * len(times)
+                    return {"latitude": lat, "longitude": D.GRID_POINT[1], "hourly_units": {"wind_speed_10m": "kn"}, "hourly": hourly}, {}
                 Fake.calls += 1
                 if fail:
                     raise OSError("HTTP Error 429")
@@ -87,11 +96,27 @@ class Snapshot(unittest.TestCase):
         self.assertTrue(now["low_kt"] <= now["tailwind_kt"] + 1 and now["high_kt"] >= now["tailwind_kt"] - 1 and now["tailwind_kt"] > 5)
         json.dumps(out, allow_nan=False)
 
+    def test_a_missing_file_of_the_current_day_is_an_error(self):
+        with patch("fra_forecast.sources.dwd_observations", return_value=[]), self.assertRaises(ValueError):
+            D.fetch_station(None, NOW)
+
     def test_failures_are_named_and_not_hammered(self):
         client = self.client(fail=True)
         for later in (0, 5, 30):
             out = D.snapshot(".", self.OPS, NOW + later, client)
         self.assertEqual((out["status"], out["reason"], out["change"], type(client).calls), ("unavailable", "Wind forecast not available", None, 1))
+
+    def test_ensemble_is_counted_but_does_not_move_the_probability(self):
+        without = D.snapshot(".", self.OPS, NOW, self.client())
+        self.assertIsNone(without["change"]["ensemble"])
+        self.assertIn("offline", without["sources"]["ensemble"]["error"])
+        self.setUp()
+        runs = [(8, 70)] * 13 + [(8, 250)] * 7
+        out = D.snapshot(".", self.OPS, NOW, self.client(ensemble=runs))
+        self.assertEqual(out["change"]["ensemble"], {"runs": 20, "to_change": 13})
+        self.assertEqual(out["change"]["probability"], without["change"]["probability"])
+        hour = next(h for h in out["change"]["hours"] if h["forecast"])["forecast"]["ensemble_kt"]
+        self.assertEqual((len(hour), sum(v > 0 for v in hour)), (20, 13))
 
     def test_unknown_direction_and_foreign_grid_point_give_no_forecast(self):
         self.assertEqual(D.snapshot(".", {"reported": None, "observed": {"direction": None}}, NOW, self.client())["reason"], "Operating direction not known")

@@ -47,3 +47,18 @@ Always giving the average frequency scores 0.202, so the rule is hardly better t
 - Traffic, noise-abatement rules and staffing are not inputs.
 
 Rebuild with `scripts/direction_change_model.py` (`days`, `runs`, `train`, `evaluate`). Scores: `fra_forecast/models/direction-change-v1-evaluation.json`.
+
+## DWD ensemble beside the model (26 Dec 2026)
+
+ICON-D2-EPS gives 20 runs of the same model. They are shown next to the tested probability and do not change it, because they cannot be tested against past changes yet: Open-Meteo returned only the last 3 days, DWD keeps 24 hours.
+
+A first check over 86 hours (23 to 26 Dec 2026, mostly the first hours of each run) compared the runs with station 1420. If the runs described the full uncertainty, about 81 % of the measured hours would lie between the 2nd lowest and the 2nd highest run:
+
+| Runs | Hours inside | Mean spread |
+|---|---|---|
+| As delivered | 14 % | 0.6 kt |
+| With the station calibration | 56 % | 1.0 kt |
+
+The model's own band held 72 % in its test, over other days and up to 24 hours ahead, so the two numbers are not a like-for-like comparison. They are reason enough not to replace the band with the ensemble. The runs show where forecasts disagree, not how large the error at the airport is.
+
+**Next step for a tested use:** store every ensemble run from now on. Once enough changes are recorded, test on later days whether the spread improves the band or the probability.

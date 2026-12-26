@@ -68,6 +68,7 @@ export default function OpsConsole({ onBack }: { onBack: () => void }) {
     { name: 'Measured wind', at: f?.current?.t ?? null, max: 45 * 60_000, from: 'METAR EDDF' },
     { name: 'Forecast', at: f?.generatedAt ?? null, max: 25 * 60_000, from: f?.model ?? '' },
     { name: 'Change forecast', at: directionChange.data?.windFetchedAt ?? null, max: 25 * 60_000, from: 'ICON-D2, DWD' },
+    { name: 'Ensemble', at: directionChange.data?.ensembleFetchedAt ?? null, max: 75 * 60_000, from: 'ICON-D2-EPS, DWD' },
     { name: 'Station wind', at: directionChange.data?.stationLatest ?? null, max: 90 * 60_000, from: 'DWD station 1420' },
     { name: 'Flight board', at: board.data?.generatedAt ?? null, max: 25 * 60_000, from: 'Frankfurt Airport' },
   ].map(s => ({ ...s, age: s.at ? now - Date.parse(s.at) : null })).map(s => ({ ...s, late: s.age === null || s.age > s.max || !!s.failed }));
