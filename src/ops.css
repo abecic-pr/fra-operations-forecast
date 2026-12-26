@@ -131,3 +131,52 @@
 /* mark above, flight below it: marks of neighbouring movements never run through a label */
 .ops-lane .is-event{top:5px;height:14px;border-right:3px solid #eef0f3;font-size:12px;line-height:46px;white-space:nowrap;transform:translateX(-100%)}
 .ops-lane u{top:0;bottom:0;border-left:2px solid #5b9cf5}
+/* decisions: what needs an answer on the left, the evidence for it on the right */
+.ops{grid-template-columns:minmax(0,1fr)}.ops-head p{min-width:0}
+.ops.is-decisions{grid-template-rows:48px minmax(0,1fr)}
+.ops-decisions{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0}
+.ops-queue{border-right:1px solid #2a2f36;overflow:auto;min-height:0}
+.ops .ops-card{display:grid;gap:3px;width:100%;padding:9px 16px;border-top:1px solid #2a2f36}
+.ops-card strong{font-size:15px;font-weight:600}
+.ops-card.is-open{background:#24344d;padding:12px 16px}
+.ops button.ops-card:hover{background:#20252b}
+.ops-card+.ops-title,.ops-empty+.ops-title{border-top:1px solid #2a2f36;margin-top:12px}
+.ops-card.is-note{margin-top:16px}
+.ops-case{display:grid;grid-template-rows:auto 262px minmax(0,1fr);min-height:0;min-width:0}
+.ops-verdict{display:flex;justify-content:space-between;gap:24px;padding:16px 24px 14px}
+.ops-verdict h1{margin:0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:0;color:inherit}
+.ops-verdict p{margin:6px 0 0;font-size:14px;line-height:1.45;max-width:760px}
+.ops-verdict>div+div{display:flex;gap:8px;align-items:start}
+.ops .ops-verdict button{padding:7px 14px;border-radius:5px;background:#2a2f36;white-space:nowrap}
+.ops .ops-verdict .ops-main{background:#eef0f3;color:#15181c;font-weight:600}
+.ops-affected{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);border-top:1px solid #2a2f36;min-height:0}
+.ops-affected>div:first-child{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:0}
+.ops-affected .ops-map{border-left:1px solid #2a2f36}
+.ops-affected .ops-title{padding-left:24px}
+.ops .ops-dep,.ops button.ops-dep{grid-template-columns:84px minmax(0,1fr) 84px 84px 84px;padding-left:24px}
+.ops-dep span{text-align:right}.ops-dep.ops-cols span:nth-child(-n+2){text-align:left}
+.ops-plan{display:grid;grid-template-columns:48px 84px minmax(0,1fr) 56px;gap:8px;align-items:center;min-height:30px;padding:0 24px;border-top:1px solid #2a2f36}
+.ops-affected .ops-empty{padding:4px 24px 10px}
+.ops-meteo{display:grid;grid-template-columns:184px minmax(0,1fr);padding:0 24px;border-top:1px solid #2a2f36;min-height:0}
+.ops-meteo-labels{position:relative;font-size:12px;line-height:16px}.ops-meteo-labels>*{position:absolute;left:0;white-space:nowrap}
+.ops-meteo-plot{position:relative;font-size:12px;line-height:16px}
+.ops-meteo-plot>span,.ops-meteo-plot>svg,.ops-meteo-few{position:absolute}
+.ops-meteo-plot>svg{left:0;width:100%;height:96px}
+.ops-meteo-span{top:90px;height:140px;background:#f0a8481f}
+.ops-meteo-grid{left:0;right:0;border-top:1px solid #2a2f36}.ops-meteo-grid.is-zero{border-color:#59616c}
+.ops-meteo-grid i{position:absolute;right:100%;top:-9px;padding-right:8px}
+.ops-meteo-tip{left:0;right:0;border-top:1px dashed #c3c9d1}
+.ops-meteo-base{left:0;right:0;top:230px;border-top:1px solid #59616c}
+.ops-meteo-few{top:208px}
+.ops-meteo-hour{top:0;height:262px;text-align:center}
+.ops-meteo-hour>*{position:absolute}
+.ops-meteo-hour em{left:0;top:6px;font-style:normal;color:#a3abb6;white-space:nowrap}
+.ops-meteo-hour svg{left:50%;top:25px;width:28px;height:28px;margin-left:-14px;fill:none;stroke:currentColor;stroke-width:1.5}
+.ops-meteo-hour b{left:0;right:0;top:56px;font-weight:400}
+.ops-meteo-hour s{left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#eef0f3}
+.ops-meteo-hour u{left:16%;right:16%;bottom:32px}
+.ops-meteo-hour q{left:0;right:0;quotes:none}
+.ops-meteo-od{top:236px;height:18px;box-sizing:border-box;padding:0 6px;line-height:18px;overflow:hidden;white-space:nowrap}
+.ops-meteo-od.is-used{background:#343b45}.ops-meteo-od.is-expected{background:#1f242a;box-shadow:inset 0 0 0 1px #59616c}.ops-meteo-od.is-change{background:#f0a84840;box-shadow:inset 0 0 0 1px #f0a848}
+.ops-meteo-now{top:90px;height:166px;border-left:2px solid #5b9cf5}
+@media (max-width:1320px){.ops-meteo-hour.is-odd b,.ops-meteo-hour.is-odd svg{display:none}}

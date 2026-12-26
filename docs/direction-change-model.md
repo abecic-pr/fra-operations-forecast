@@ -1,6 +1,6 @@
 # Direction-change model (26 Dec 2026)
 
-`fra_forecast/direction_change.py` gives the probability that the operating direction (07/25) changes within 24 hours, the chance per hour and the span holding the middle 80 %. **Not connected to the API or the app yet.** It does not replace `operations-v3`.
+`fra_forecast/direction_change.py` gives the probability that the operating direction (07/25) changes within 24 hours, the chance per hour and the span holding the middle 80 %. It is live in the console (`#ops`, view Decisions) through `GET /api/direction-change`, see `docs/app-data.md`. It does not replace `operations-v3`.
 
 ## What it learned
 

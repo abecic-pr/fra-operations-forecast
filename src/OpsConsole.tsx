@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import OpsDecisions, { type Departure, type LimitCheck } from './OpsDecisions';
 import './ops.css';
 import { fresh, useAircraft, type Aircraft, type AircraftData } from './AirTraffic';
 import { useOperationsLive } from './OperationsLive';
 import OpsMap, { type Focus, type RouteLine } from './OpsMap';
 import { stationary, taxiwayAt, useStays, useTaxiRoutes, useTaxiways, type Direction, type Stay } from './data/ground';
-import { boardTime, useClock, useOpsData, type BoardFlight, type Point } from './data/ops';
-import { AMBER, MUTED, RED, REFS, TEXT, aboveSea, age, altitude, cross, day, dt, fx, head, heading, hm, ident, p2, place, runwayInfo, speed, useGeometry, type Sample, type Selection, type View } from './opsShared';
+import { boardTime, useClock, useDirectionChange, useOpsData, type BoardFlight, type Point } from './data/ops';
+import { AMBER, MUTED, RED, REFS, TEXT, aboveSea, age, altitude, cross, day, dt, fx, head, heading, hm, ident, p2, place, runwayInfo, speed, useGeometry, type Ref, type Sample, type Selection, type View } from './opsShared';
 
-/** Operations console in three views (all, ground, air): one airport state, one selected object. Colour marks deviations only. */
+/** Operations console in four views (decisions, all, ground, air): one airport state, one selected object. Colour marks deviations only. */
 type Row = { key: string; a: string; b: string; c: string; warn?: boolean; pale?: boolean; on: boolean; pick: () => void };
 type Group = { title: string; rows: Row[] };
 type Detail = { k: string; v: ReactNode; color?: string };
 const kv = (k: string, v: ReactNode, color?: string): Detail => ({ k, v, color });
 type AirTab = 'now' | 'landing' | 'departure';
-const VIEWS: [View, string][] = [['all', 'All'], ['ground', 'Ground'], ['air', 'Air']];
-const viewFromHash = (): View => { const v = window.location.hash.split('/')[1]; return v === 'ground' || v === 'air' ? v : 'all'; };
+const VIEWS: [View, string][] = [['decisions', 'Decisions'], ['all', 'All'], ['ground', 'Ground'], ['air', 'Air']];
+const viewFromHash = (): View => { const v = window.location.hash.split('/')[1]; return v === 'ground' || v === 'air' || v === 'all' ? v : 'decisions'; };
 /** An aircraft on the ground stays listed, paler and with its age, for up to 3 min without a signal. */
 const HOLD = 180_000, PAST = 30 * 60_000, AHEAD = 10 * 60_000, AIR_PAST = 60 * 60_000;
 const duration = (ms: number) => { const s = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(s / 3600); return h ? `${h}:${p2(Math.floor(s % 3600 / 60))} h` : `${Math.floor(s / 60)}:${p2(s % 60)}`; };
@@ -40,10 +41,10 @@ function Strip({ title, note, lanes, now, past, ahead, empty, tall }: { title: s
 }
 
 export default function OpsConsole({ onBack }: { onBack: () => void }) {
-  const now = useClock(), { forecast, board } = useOpsData(), { data: polled, error: adsbError, events } = useAircraft(true), ops = useOperationsLive(), geometry = useGeometry(), taxiways = useTaxiways(), taxi = useTaxiRoutes();
+  const now = useClock(), { forecast, board } = useOpsData(), { data: polled, error: adsbError, events } = useAircraft(true), ops = useOperationsLive(), geometry = useGeometry(), taxiways = useTaxiways(), taxi = useTaxiRoutes(), directionChange = useDirectionChange();
   const [at, setAt] = useState<string | null>(null), [selection, setSelection] = useState<Selection>(null), [tab, setTab] = useState<AirTab>('now'), [focus, setFocus] = useState<Focus>(null), [view, setView] = useState<View>(viewFromHash), [test, setTest] = useState(false);
   useEffect(() => { const change = () => { setView(viewFromHash()); setAt(null); setTest(false); }; window.addEventListener('hashchange', change); return () => window.removeEventListener('hashchange', change); }, []);
-  const open = (v: View) => { window.location.hash = v === 'all' ? '#ops' : `#ops/${v}`; };
+  const open = (v: View) => { window.location.hash = v === 'decisions' ? '#ops' : `#ops/${v}`; };
   // A failed poll keeps the last received positions; they age visibly and drop out after 90 s.
   const received = useRef<AircraftData | null>(null);
   if (polled?.source.status === 'available' && (!received.current || Date.parse(polled.generated_at) >= Date.parse(received.current.generated_at))) received.current = polled;
@@ -66,9 +67,11 @@ export default function OpsConsole({ onBack }: { onBack: () => void }) {
     { name: 'Direction', at: reported?.observed_at ?? null, max: 6 * 60_000, from: 'DFS via UNH', failed: reported?.status === 'stale' },
     { name: 'Measured wind', at: f?.current?.t ?? null, max: 45 * 60_000, from: 'METAR EDDF' },
     { name: 'Forecast', at: f?.generatedAt ?? null, max: 25 * 60_000, from: f?.model ?? '' },
+    { name: 'Change forecast', at: directionChange.data?.windFetchedAt ?? null, max: 25 * 60_000, from: 'ICON-D2, DWD' },
+    { name: 'Station wind', at: directionChange.data?.stationLatest ?? null, max: 90 * 60_000, from: 'DWD station 1420' },
     { name: 'Flight board', at: board.data?.generatedAt ?? null, max: 25 * 60_000, from: 'Frankfurt Airport' },
   ].map(s => ({ ...s, age: s.at ? now - Date.parse(s.at) : null })).map(s => ({ ...s, late: s.age === null || s.age > s.max || !!s.failed }));
-  const late = sources.filter(s => s.late), starting = now - opened.current < 20_000 && late.length > 0 && late.every(s => s.age === null) && !forecast.error && !board.error && !adsbError && !ops.error;
+  const late = sources.filter(s => s.late), starting = now - opened.current < 20_000 && late.length > 0 && late.every(s => s.age === null) && !forecast.error && !board.error && !adsbError && !ops.error && !directionChange.error;
   const status = starting ? 'Loading' : !late.length ? 'Live' : late.length === 1 ? `${late[0].name} ${late[0].age === null ? 'missing' : `${age(late[0].age)} old`}` : `${late.length} of ${sources.length} sources not live`;
 
   const aircraft = useMemo(() => (adsb?.aircraft ?? []).filter(a => a.fra_related !== false && fresh(a, now) && (a.on_ground || !!a.board_flight || !!a.runway_observation || (a.altitude_ft ?? 0) < 10_000)), [adsb, Math.floor(now / 5000)]);
@@ -123,6 +126,20 @@ export default function OpsConsole({ onBack }: { onBack: () => void }) {
     return out;
   };
   const driven = useMemo(() => { const names: string[] = []; for (const [, lat, lon] of chosenStay?.track ?? []) { const n = taxiwayAt(taxiways, lat, lon); if (n && names[names.length - 1] !== n) names.push(n); } return names; }, [chosenStay?.a.hex, chosenStay?.track.length, taxiways]);
+
+  // --- decisions: limits in the next 24 hours, the worse of both wind forecasts counts; aircraft whose route a change would alter
+  const day24 = points.filter(p => Date.parse(p.t) < now + 24 * 3600_000), dc = directionChange.data?.change ?? null, using = directionChange.data?.direction ?? reportedOd;
+  const winds = [...day24, ...(dc?.hours ?? []).flatMap(h => h.forecast ? [{ t: h.from, ws: h.forecast.wind_speed_kt, wd: h.forecast.wind_from_deg_true }] : [])];
+  const limitCheck = (id: LimitCheck['id'], ref: Ref, name: string, hdg: number, limit: number, stateOf: (p: Point) => string): LimitCheck => {
+    const worst = winds.reduce((m, p) => Math.max(m, -(head(p, hdg) ?? 0)), 0), over = winds.filter(p => -(head(p, hdg) ?? 0) > limit).map(p => p.t), closed = day24.filter(p => stateOf(p) === 'not_usable').map(p => p.t), first = [...over, ...closed].sort((a, b) => Date.parse(a) - Date.parse(b))[0];
+    if (!day24.length) return { id, ok: null, title: name, note: 'Weather forecast not available' };
+    return { id, ok: !first, title: first ? `${name} not usable from ${day(first) === day(now) ? hm(first) : dt(first)}` : `${name} stays usable`, note: `Tailwind ${worst > limit ? 'up to' : 'at most'} ${fx(worst, 1)} of ${limit} kt in 24 h`, open: () => { open('all'); setSelection({ kind: 'runway', id: ref }); } };
+  };
+  const limits = [limitCheck('r18', '18', 'Runway 18', 180, 15, p => p.r18), ...(using ? [limitCheck('landing', '07L/25R', `Landing on ${using}`, heading(using), 10, p => using === '07' ? p.s07 : p.s25)] : [])];
+  const centre = (s: Stay, od: Direction | null) => routesFor(s, od).find(o => o.runway !== '18') ?? null;
+  const affected = dc && using ? held.flatMap(s => { const a = centre(s, using), b = centre(s, dc.to); return a || b ? [{ s, a, b }] : []; }).sort((x, y) => (y.a && y.b ? y.b.route.length_m - y.a.route.length_m : -1e6) - (x.a && x.b ? x.b.route.length_m - x.a.route.length_m : -1e6)) : [];
+  const departures: Departure[] = affected.map(({ s, a, b }) => ({ key: s.a.hex, flight: ident(s.a), place: place(s.a, geometry, taxiways), a: a?.route.length_m ?? null, b: b?.route.length_m ?? null, on: is('aircraft', s.a.hex), pick: () => pickAircraft(s.a) }));
+  const chosenChange = affected.find(x => x.s.a.hex === selection?.id), changeLines: RouteLine[] = chosenChange ? [chosenChange.a, chosenChange.b].flatMap((o, i) => o ? [{ hex: chosenChange.s.a.hex, runway: o.runway, route: o.route, on: i === 1, label: `new ${o.runway}` }] : []) : [];
 
   // --- header
   const change = f?.change, last = points[points.length - 1]?.t, expected = change?.status === 'change_expected', differs = ops.data?.agreement === 'differ';
@@ -188,14 +205,16 @@ export default function OpsConsole({ onBack }: { onBack: () => void }) {
   const labelled = (own: typeof events) => { let last = Infinity; return [...own].sort((x, y) => Date.parse(y.seen_at) - Date.parse(x.seen_at)).map(e => { const from = Date.parse(e.seen_at), room = last - from > 5 * 60_000; if (room) last = from; return { from, to: from + 1, kind: 'event' as const, text: room ? `${e.kind === 'landing' ? '↓' : '↑'} ${e.flight ?? e.callsign ?? ''}` : undefined, title: `${e.flight ?? e.callsign ?? e.hex}, ${e.kind} ${e.runway}, ${hm(from)}` }; }); };
   const airLanes: Lane[] = REFS.map(ref => { const own = events.filter(e => ref.split('/').includes(e.runway) && now - Date.parse(e.seen_at) < AIR_PAST), n = (k: string) => own.filter(e => e.kind === k).length; return { key: ref, a: ref, b: '', c: `${count(n('landing'), 'landing')}, ${count(n('departure'), 'departure')}`, on: is('runway', ref), pick: () => toggle({ kind: 'runway', id: ref }), marks: labelled(own) }; });
 
-  return <main className="ops">
+  return <main className={`ops${view === 'decisions' ? ' is-decisions' : ''}`}>
     <header className="ops-head">
       <button className="ops-home" onClick={onBack} title="Back to the overview">Frankfurt EDDF</button>
       <nav className="ops-views" aria-label="View">{VIEWS.map(([id, label]) => <button key={id} aria-pressed={view === id} onClick={() => open(id)}>{label}</button>)}</nav>
-      <p><button aria-pressed={selection?.kind === 'direction'} onClick={() => toggle({ kind: 'direction', id: '' })}><strong>Operating direction {(testing ? opposite : reportedOd) ?? '–'}</strong></button><span style={{ color: testing || differs || expected ? AMBER : MUTED }}>{testing ? `Test, reported is ${reportedOd}` : outlook}</span></p>
+      <p><button aria-pressed={selection?.kind === 'direction'} onClick={() => toggle({ kind: 'direction', id: '' })}><strong>Operating direction {(testing ? opposite : reportedOd) ?? '–'}</strong></button><span style={{ color: view !== 'decisions' && (testing || differs || expected) ? AMBER : MUTED }}>{testing ? `Test, reported is ${reportedOd}` : view === 'decisions' ? reported ? `reported since ${dt(reported.since)} UTC` : '' : outlook}</span></p>
       <button className="ops-status" style={{ color: late.length && !starting ? AMBER : MUTED }} aria-pressed={selection?.kind === 'data'} onClick={() => toggle({ kind: 'data', id: '' })}>{status}</button>
       <time className="ops-clock" dateTime={clock.toISOString()}><strong>{hm(now)}:{p2(clock.getUTCSeconds())}</strong> UTC<span>{local} local</span></time>
     </header>
+    {view === 'decisions' && <OpsDecisions now={now} data={directionChange.data} error={directionChange.error} mismatch={differs ? `Aircraft are already using ${ops.data!.observed.direction}, reported is ${reportedOd}.` : null} limits={limits} departures={departures} board={board.data && now - Date.parse(board.data.generatedAt) < 3600_000 ? board.data.flights : null}
+      map={<OpsMap key="decisions" {...maps} kind="ground" aircraft={affected.map(x => x.s.a)} taxiways={taxiways} routes={changeLines} track={[]}/>}/>}
     {view === 'all' && <div className="ops-body is-all">
       <section className="ops-left" aria-label="Runways and weather">
         <div className="ops-title"><h2>Runways</h2><span>{when}</span></div>
@@ -220,7 +239,7 @@ export default function OpsConsole({ onBack }: { onBack: () => void }) {
       {airMap(true)}
       <section className="ops-right" aria-label="Details">{inspector}</section>
     </div>}
-    {view === 'ground' ? <Strip title="Ground time, thick: stopped" note="Stopped" lanes={groundLanes} now={now} past={PAST} ahead={AHEAD} empty={noSignal}/> : view === 'air' ? <Strip title="Runway movements" note="seen in ADS-B" lanes={airLanes} now={now} past={AIR_PAST} ahead={0} empty="" tall/> :
+    {view === 'ground' ? <Strip title="Ground time, thick: stopped" note="Stopped" lanes={groundLanes} now={now} past={PAST} ahead={AHEAD} empty={noSignal}/> : view === 'decisions' ? null : view === 'air' ? <Strip title="Runway movements" note="seen in ADS-B" lanes={airLanes} now={now} past={AIR_PAST} ahead={0} empty="" tall/> :
     <section className="ops-time" aria-label="Forecast timeline">
       <div className="ops-time-labels"><b>{when}</b><span>Operating direction</span><span>Runway 18, weather</span><span>Headwind on {axisName}<i>{is18 ? 'Below the line: no departures on 18' : `Below the line: change to ${axisName === '25' ? '07' : '25'}`}</i></span></div>
       {N > 0 ? <div className="ops-track" role="slider" tabIndex={0} aria-label="Time" aria-valuemin={0} aria-valuemax={N - 1} aria-valuenow={index} aria-valuetext={when} onPointerDown={e => { e.currentTarget.setPointerCapture(e.pointerId); pointTo(e); }} onPointerMove={e => { if (e.buttons & 1) pointTo(e); }} onKeyDown={onKey}>

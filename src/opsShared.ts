@@ -6,7 +6,7 @@ import { metres, taxiwayAt, toLine, type Taxiways } from './data/ground';
 /** Types, formats and small calculations shared by the operations console and its maps. */
 export type Ref = '07L/25R' | '07C/25C' | '07R/25L' | '18';
 export type Selection = { kind: 'runway'; id: Ref } | { kind: 'aircraft'; id: string } | { kind: 'flight'; id: string } | { kind: 'data' | 'direction'; id: '' } | null;
-export type View = 'all' | 'ground' | 'air';
+export type View = 'decisions' | 'all' | 'ground' | 'air';
 export type Sample = { t: string; ws: number; wd: number | null; gust: number | null; od: '07' | '25' | null; r18: State; s07: State; s25: State; certainty: number | null; p18: number | null; measured: boolean };
 export type Geometry = { runways: { ref: Ref; line: [number, number][] }[]; piers: { name: string; lat: number; lon: number }[] };
 

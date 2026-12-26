@@ -333,3 +333,20 @@ Requested by Philipp: switch between all aircraft on the ground (with taxiways),
 - **Evaluation** on four later, unseen days (11, 18, 20 and 22 Dec 2026), 545 departures, runway given: 82 % of the later positions lie within 35 m of the predicted route, against 54 % for the shortest path. Line-up time is off by 115 s on average, against 161 s for a constant. Close to the runway a constant is better (69 s against 85 s). 265 runway exclusions, none wrong. The network was read from the map as of 16 Dec 2026. Only movements with a usable ADS-B track are in the evaluation.
 - **Licence:** `fra_forecast/models/taxi-routes-v1.json.gz` is a database derived from adsb.lol and OpenStreetMap and is under ODbL 1.0, like its sources. It holds no registration, hex code, callsign or date, only the airline prefix.
 - **Needed for operational use:** surface surveillance (A-SMGCS), off-block and in-block times, assigned runway and stand from Fraport.
+
+## Update: decisions view and direction-change API (26 Dec 2026)
+
+Requested by Philipp: an operator will not click through every aircraft, so the console now opens with what needs a decision. Weather is shown as a meteogram.
+
+- **Views:** `#ops` is now Decisions; the former start view is `#ops/all`. Ground and Air are unchanged. Files: `src/OpsDecisions.tsx`, `src/data/directionChange.ts`.
+- **`GET /api/direction-change`** (schema `direction-change-0.1`, `fra_forecast/direction_change.py`), additive, polled every 30 s:
+  - `status`, `reason`, `direction`, `direction_basis` (`reported`, or `adsb_movements` if nothing is reported), `direction_since`, `alert_from_probability` (0.7).
+  - `change`: `to`, `probability` (24 h), `alert`, `from`/`middle`/`until` (10/50/90 %), `tipping_point_kt`, `hours[]`. It is `null` if the wind forecast is older than 3 hours or the direction is unknown.
+  - `hours[]`: `measured` (at least 5 ten-minute readings of the full hour), `forecast` with `low_kt`/`high_kt`, `change_probability`, `operating` (false from 23:00 to 05:00 local). Tailwind counts for the direction in use; negative is headwind.
+  - `sources`: when the wind forecast was fetched, the latest station reading, and the last error of each.
+- **Sources:** ICON-D2 wind through Open-Meteo at grid point 50.0380/8.5623 and the 10-minute wind of DWD station 1420. The server fetches each at most every 10 minutes and retries a failure after one minute. Another grid point or unit is refused, because the calibration belongs to this one. Compared on 26 Dec 2026, the API's wind speed was 0.97 to 0.99 times that of the native runs the model was calibrated on.
+- **Open-Meteo limit:** it sometimes answers HTTP 429. The console then says that the forecast is missing or how old it is.
+- **To decide:** a direction change from 70 %, and a wind limit exceeded on runway 18 (15 kt) or for landing (10 kt) in the next 24 hours. For the limits the worse of the app's two wind forecasts counts, so a limit that All shows as exceeded is never missed here. An exceeded landing limit is part of a reported change, not a second decision.
+- **Affected departures:** from 45 minutes before the change can start, aircraft received on the ground with their predicted route to the centre runway in both directions. Before that, only the departures on the flight board, without routes: stand and assigned runway are not published.
+- **Checked / Not relevant** is kept in this browser only. The decision returns if the likely time moves by more than 2 hours.
+- **Needed for operational use:** assigned runway, stand and off-block time from Fraport, and handled decisions shared between users.

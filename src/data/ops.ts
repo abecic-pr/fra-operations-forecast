@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { adaptDirectionChange } from './directionChange';
 
 /** Live inputs of the operations console. Each source loads on its own and keeps its own time stamp. */
 export type Point = {
@@ -89,6 +90,8 @@ function usePolled<T extends { generatedAt: string }>(url: string, adapt: (raw: 
   }, [url, everyMs, version]);
   return { data, error };
 }
+
+export const useDirectionChange = () => usePolled('/api/direction-change', adaptDirectionChange, 30_000, 0);
 
 const REFRESH_MS = 10 * 60_000;
 export function useOpsData() {

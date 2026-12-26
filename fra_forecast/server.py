@@ -125,6 +125,10 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, 
             if urlsplit(self.path).path == "/api/operations-live":
                 from . import aircraft, operations_live
                 return self.send_json(200, operations_live.snapshot(data_dir, unh_fetch, aircraft.snapshot(data_dir, aircraft_fetch)))
+            if urlsplit(self.path).path == "/api/direction-change":
+                from . import aircraft, direction_change, operations_live
+                live = operations_live.snapshot(data_dir, unh_fetch, aircraft.snapshot(data_dir, aircraft_fetch, max_age=15))
+                return self.send_json(200, direction_change.snapshot(data_dir, live))
             if urlsplit(self.path).path == '/api/weather-bot/status':
                 return self.send_json(200, weather_bot.status())
             if urlsplit(self.path).path == '/api/weather-bot/preview':
