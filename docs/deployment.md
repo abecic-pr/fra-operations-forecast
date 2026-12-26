@@ -28,6 +28,13 @@ without this bundle now create an empty instance cache and fetch live data on th
 first `/api/forecast` request. Include the bundle to retain trained model artifacts;
 otherwise the API reports unavailable models and uses its existing raw fallback.
 
+A snapshot older than ten minutes is served at once and refreshed in a background
+thread. A snapshot older than one hour (for example the packaged bundle, whose files
+keep their packaging time, after a cold start) is refreshed before answering, because
+Vercel freezes background threads after the response. Until 9 December 2026 production
+kept serving the 2 November bundle for this reason. That first request can take about
+90 s, within the 300 s function limit.
+
 Vercel uses temporary per-instance storage. Forecasts refresh on demand, but
 issued-forecast history and verification caches can reset on cold starts or
 redeployment. Keep the durable local evaluation archive. Concurrent instances

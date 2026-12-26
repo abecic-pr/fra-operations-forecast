@@ -1,0 +1,41 @@
+{
+ "model": {
+  "version": "taxi-routes-v1",
+  "days": 12,
+  "first_day": "2026.11.02",
+  "last_day": "2026.12.09",
+  "movements": 6995,
+  "departures": 2780,
+  "sources": [
+   "adsb.lol globe_history (ODbL 1.0)",
+   "OpenStreetMap via Overture Maps (ODbL 1.0)"
+  ],
+  "licence": "ODbL 1.0"
+ },
+ "test_days": [
+  "2026.12.11",
+  "2026.12.18",
+  "2026.12.20",
+  "2026.12.22"
+ ],
+ "summary": {
+  "test_days": 4,
+  "departures": 545,
+  "points_on_route": 0.819,
+  "points_on_route_shortest_path": 0.542,
+  "line_up_error_s": 115,
+  "line_up_error_s_constant": 161,
+  "exclusions": 265,
+  "wrong_exclusions": 0
+ },
+ "gain_95": [
+  0.239,
+  0.313
+ ],
+ "routes_90_percent_hit": {
+  "model": 0.609,
+  "shortest": 0.281
+ },
+ "time_inside_middle_half": 0.46,
+ "method": "Forecast from the first taxiing position of each departure on days the model has not seen, for the runway the aircraft then used (the runway itself is not predicted). A later received position counts as on the route within 35 m. The constant time is the median of the test departures themselves, a slightly favourable comparison."
+}

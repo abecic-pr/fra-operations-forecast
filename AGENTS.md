@@ -69,3 +69,28 @@ Research: `docs/data-sources.md` and `docs/app-data.md`.
 ## Parallel runway traffic scope
 
 Philipp clarified on 30 October 2026 that the new next-plane landing/departure feature covers all three parallel runways, excluding RWY18. Runway 18 remains the primary focus of the software, dashboard and default map. The parallel-runway flight feature is supporting context and must not displace its forecast graph or status panel. Traffic assignments and positions must be independently supplied; never infer them from the airport-wide operating direction or schedule. See docs/airport-traffic.md.
+
+## Scope change: product, not challenge (12 Dec 2026)
+
+Philipp clarified on 12 Dec 2026 that the project no longer continues because of the hackathon challenge. FraAlliance is seriously interested in the product, and the goal is now working software with real operational value. The winter-service forecast (snow/ice at FRA, 6-hour windows, ordering lead of 8 h) is part of that product.
+
+The challenge PDF remains the record of the original requirements. Product work is no longer limited by the six-hour hackathon budget or the challenge's deliverables. The data rules still apply:
+- forecast-time inputs only;
+- unseen-winter evaluation at FRA;
+- observed weather is kept separate from service orders;
+- no invented labels or accuracy.
+
+## Map focus: whole airport, desktop first (14 Dec 2026)
+
+On 14 Dec 2026 Philipp said the map no longer looks only at RWY 18 but at the whole airport. The "Westbound" badge and the "Runway 18 / Other runways" switch are not needed.
+
+The canvas now shows one "Flughafen FRA" panel on the right. It contains:
+- the operating direction, with its basis and the next change;
+- runway 18 as one status row;
+- the wind forecast.
+
+Runway labels are short, for example "25C ↗" and "25L ↘".
+
+RWY 18 usability stays a required output inside that panel. This replaces "RWY 18 primary focus" for the map layout only.
+
+A mobile view is not needed for now (Philipp, 14 Dec 2026).

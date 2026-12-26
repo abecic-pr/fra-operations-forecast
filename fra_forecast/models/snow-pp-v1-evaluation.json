@@ -1,0 +1,643 @@
+{
+  "model_version": "snow-pp-v1",
+  "generated_at": "2026-12-12T08:01:33Z",
+  "type_model": {
+    "split": {
+      "fit": "winters 2000/01-2015/16",
+      "selection": "2016/17-2020/21 (choose C, then refit on fit+selection)",
+      "recalibration": "2021/22-2022/23 (switch to automatic reports)",
+      "test": "2023/24-2025/26",
+      "months": "October-April",
+      "counts": {
+        "fit": 22521,
+        "selection": 6581,
+        "recalibration": 2608,
+        "test": 3381,
+        "test_winter_type": 323
+      }
+    },
+    "chosen_C": 10.0,
+    "train_winter_rate": 0.1938,
+    "test_all": {
+      "climatology": {
+        "n": 3381,
+        "events": 323,
+        "hits": 0,
+        "misses": 323,
+        "false_alarms": 0,
+        "pod": 0.0,
+        "far": null,
+        "csi": 0.0,
+        "brier": 0.09607,
+        "log_loss": 0.3516
+      },
+      "ml_logistic": {
+        "n": 3381,
+        "events": 323,
+        "hits": 316,
+        "misses": 7,
+        "false_alarms": 92,
+        "pod": 0.978,
+        "far": 0.225,
+        "csi": 0.761,
+        "brier": 0.02203,
+        "log_loss": 0.074,
+        "bss": 0.771
+      },
+      "ml_without_recalibration": {
+        "n": 3381,
+        "events": 323,
+        "hits": 322,
+        "misses": 1,
+        "false_alarms": 111,
+        "pod": 0.997,
+        "far": 0.256,
+        "csi": 0.742,
+        "brier": 0.02493,
+        "log_loss": 0.0819,
+        "bss": 0.741
+      },
+      "hgb_comparison": {
+        "n": 3381,
+        "events": 323,
+        "hits": 321,
+        "misses": 2,
+        "false_alarms": 114,
+        "pod": 0.994,
+        "far": 0.262,
+        "csi": 0.735,
+        "brier": 0.02401,
+        "log_loss": 0.0805,
+        "bss": 0.75
+      },
+      "rule_wet_bulb_le_1_5": {
+        "n": 3381,
+        "events": 323,
+        "hits": 323,
+        "misses": 0,
+        "false_alarms": 169,
+        "pod": 1.0,
+        "far": 0.343,
+        "csi": 0.657,
+        "brier": 0.04999,
+        "log_loss": 0.6906,
+        "bss": 0.48
+      },
+      "rule_t_le_1_0": {
+        "n": 3381,
+        "events": 323,
+        "hits": 268,
+        "misses": 55,
+        "false_alarms": 59,
+        "pod": 0.83,
+        "far": 0.18,
+        "csi": 0.702,
+        "brier": 0.03372,
+        "log_loss": 0.4658,
+        "bss": 0.649
+      }
+    },
+    "test_wet_bulb_minus1_to_3": {
+      "climatology": {
+        "n": 600,
+        "events": 149,
+        "hits": 0,
+        "misses": 149,
+        "false_alarms": 0,
+        "pod": 0.0,
+        "far": null,
+        "csi": 0.0,
+        "brier": 0.18963,
+        "log_loss": 0.5694
+      },
+      "ml_logistic": {
+        "n": 600,
+        "events": 149,
+        "hits": 142,
+        "misses": 7,
+        "false_alarms": 85,
+        "pod": 0.953,
+        "far": 0.374,
+        "csi": 0.607,
+        "brier": 0.11346,
+        "log_loss": 0.3609,
+        "bss": 0.402
+      },
+      "ml_without_recalibration": {
+        "n": 600,
+        "events": 149,
+        "hits": 148,
+        "misses": 1,
+        "false_alarms": 104,
+        "pod": 0.993,
+        "far": 0.413,
+        "csi": 0.585,
+        "brier": 0.12964,
+        "log_loss": 0.4073,
+        "bss": 0.316
+      },
+      "hgb_comparison": {
+        "n": 600,
+        "events": 149,
+        "hits": 147,
+        "misses": 2,
+        "false_alarms": 107,
+        "pod": 0.987,
+        "far": 0.421,
+        "csi": 0.574,
+        "brier": 0.12323,
+        "log_loss": 0.395,
+        "bss": 0.35
+      },
+      "rule_wet_bulb_le_1_5": {
+        "n": 600,
+        "events": 149,
+        "hits": 149,
+        "misses": 0,
+        "false_alarms": 162,
+        "pod": 1.0,
+        "far": 0.521,
+        "csi": 0.479,
+        "brier": 0.27,
+        "log_loss": 3.7302,
+        "bss": -0.424
+      },
+      "rule_t_le_1_0": {
+        "n": 600,
+        "events": 149,
+        "hits": 94,
+        "misses": 55,
+        "false_alarms": 52,
+        "pod": 0.631,
+        "far": 0.356,
+        "csi": 0.468,
+        "brier": 0.17833,
+        "log_loss": 2.4638,
+        "bss": 0.06
+      }
+    },
+    "reliability_test": [
+      {
+        "from": 0,
+        "to": 0.05,
+        "n": 2726,
+        "mean_forecast": 0.004,
+        "observed_rate": 0.0
+      },
+      {
+        "from": 0.05,
+        "to": 0.1,
+        "n": 84,
+        "mean_forecast": 0.071,
+        "observed_rate": 0.0
+      },
+      {
+        "from": 0.1,
+        "to": 0.2,
+        "n": 56,
+        "mean_forecast": 0.143,
+        "observed_rate": 0.0
+      },
+      {
+        "from": 0.2,
+        "to": 0.3,
+        "n": 43,
+        "mean_forecast": 0.253,
+        "observed_rate": 0.0
+      },
+      {
+        "from": 0.3,
+        "to": 0.5,
+        "n": 64,
+        "mean_forecast": 0.404,
+        "observed_rate": 0.109
+      },
+      {
+        "from": 0.5,
+        "to": 0.7,
+        "n": 87,
+        "mean_forecast": 0.605,
+        "observed_rate": 0.506
+      },
+      {
+        "from": 0.7,
+        "to": 0.9,
+        "n": 117,
+        "mean_forecast": 0.807,
+        "observed_rate": 0.65
+      },
+      {
+        "from": 0.9,
+        "to": 1,
+        "n": 204,
+        "mean_forecast": 0.944,
+        "observed_rate": 0.961
+      }
+    ],
+    "reliability_test_without_recalibration": [
+      {
+        "from": 0,
+        "to": 0.05,
+        "n": 2701,
+        "mean_forecast": 0.004,
+        "observed_rate": 0.0
+      },
+      {
+        "from": 0.05,
+        "to": 0.1,
+        "n": 94,
+        "mean_forecast": 0.07,
+        "observed_rate": 0.0
+      },
+      {
+        "from": 0.1,
+        "to": 0.2,
+        "n": 56,
+        "mean_forecast": 0.142,
+        "observed_rate": 0.0
+      },
+      {
+        "from": 0.2,
+        "to": 0.3,
+        "n": 37,
+        "mean_forecast": 0.254,
+        "observed_rate": 0.0
+      },
+      {
+        "from": 0.3,
+        "to": 0.5,
+        "n": 60,
+        "mean_forecast": 0.403,
+        "observed_rate": 0.017
+      },
+      {
+        "from": 0.5,
+        "to": 0.7,
+        "n": 70,
+        "mean_forecast": 0.608,
+        "observed_rate": 0.371
+      },
+      {
+        "from": 0.7,
+        "to": 0.9,
+        "n": 123,
+        "mean_forecast": 0.806,
+        "observed_rate": 0.602
+      },
+      {
+        "from": 0.9,
+        "to": 1,
+        "n": 240,
+        "mean_forecast": 0.959,
+        "observed_rate": 0.925
+      }
+    ],
+    "curve": [
+      {
+        "wet_bulb_c": -4.0,
+        "p_winter_if_precip": 0.968
+      },
+      {
+        "wet_bulb_c": -3.5,
+        "p_winter_if_precip": 0.97
+      },
+      {
+        "wet_bulb_c": -3.0,
+        "p_winter_if_precip": 0.972
+      },
+      {
+        "wet_bulb_c": -2.5,
+        "p_winter_if_precip": 0.975
+      },
+      {
+        "wet_bulb_c": -2.0,
+        "p_winter_if_precip": 0.977
+      },
+      {
+        "wet_bulb_c": -1.5,
+        "p_winter_if_precip": 0.972
+      },
+      {
+        "wet_bulb_c": -1.0,
+        "p_winter_if_precip": 0.955
+      },
+      {
+        "wet_bulb_c": -0.5,
+        "p_winter_if_precip": 0.916
+      },
+      {
+        "wet_bulb_c": 0.0,
+        "p_winter_if_precip": 0.832
+      },
+      {
+        "wet_bulb_c": 0.5,
+        "p_winter_if_precip": 0.726
+      },
+      {
+        "wet_bulb_c": 1.0,
+        "p_winter_if_precip": 0.618
+      },
+      {
+        "wet_bulb_c": 1.5,
+        "p_winter_if_precip": 0.415
+      },
+      {
+        "wet_bulb_c": 2.0,
+        "p_winter_if_precip": 0.198
+      },
+      {
+        "wet_bulb_c": 2.5,
+        "p_winter_if_precip": 0.078
+      },
+      {
+        "wet_bulb_c": 3.0,
+        "p_winter_if_precip": 0.029
+      },
+      {
+        "wet_bulb_c": 3.5,
+        "p_winter_if_precip": 0.013
+      },
+      {
+        "wet_bulb_c": 4.0,
+        "p_winter_if_precip": 0.007
+      },
+      {
+        "wet_bulb_c": 4.5,
+        "p_winter_if_precip": 0.004
+      },
+      {
+        "wet_bulb_c": 5.0,
+        "p_winter_if_precip": 0.003
+      }
+    ],
+    "note": "Observed inputs (perfect prognosis): this measures the type decision, not forecast skill. Test winters were never used for fitting or calibration."
+  },
+  "occurrence_fit": {
+    "pairs": 18584,
+    "precip_rate": 0.1074,
+    "period": "issued 2026-04-03 to 2026-10-14",
+    "temperature_sigma": [
+      {
+        "lead_max": 6,
+        "sigma_c": 1.36,
+        "bias_c": -0.41,
+        "n": 2334
+      },
+      {
+        "lead_max": 12,
+        "sigma_c": 1.5,
+        "bias_c": 0.04,
+        "n": 2330
+      },
+      {
+        "lead_max": 24,
+        "sigma_c": 1.53,
+        "bias_c": -0.22,
+        "n": 4652
+      },
+      {
+        "lead_max": 48,
+        "sigma_c": 1.65,
+        "bias_c": -0.2,
+        "n": 9268
+      }
+    ]
+  },
+  "forecast_time_test": {
+    "period": "issued from 2026-10-15 to 2026-12-10",
+    "availability": "run start + 3 h (assumed)",
+    "inputs": "archived ICON-EU runs only (no later data)",
+    "label": "winter precipitation (snow, sleet, graupel, ice pellets, freezing drizzle/rain) at DWD 01420 in the hour ending at the valid time",
+    "climatology": "monthly event rate, winters 2000/01-2020/21",
+    "leads": {
+      "1": {
+        "climatology": {
+          "n": 112,
+          "events": 0,
+          "hits": 0,
+          "misses": 0,
+          "false_alarms": 0,
+          "pod": null,
+          "far": null,
+          "csi": null,
+          "brier": 0.00148,
+          "log_loss": 0.0261
+        },
+        "ml": {
+          "n": 112,
+          "events": 0,
+          "hits": 0,
+          "misses": 0,
+          "false_alarms": 0,
+          "pod": null,
+          "far": null,
+          "csi": null,
+          "brier": 0.00215,
+          "log_loss": 0.0197,
+          "bss": -0.453
+        },
+        "rule": {
+          "n": 112,
+          "events": 0,
+          "hits": 0,
+          "misses": 0,
+          "false_alarms": 1,
+          "pod": null,
+          "far": 1.0,
+          "csi": 0.0,
+          "brier": 0.00893,
+          "log_loss": 0.1234,
+          "bss": -5.034
+        },
+        "icon_snowfall": {
+          "n": 112,
+          "events": 0,
+          "hits": 0,
+          "misses": 0,
+          "false_alarms": 0,
+          "pod": null,
+          "far": null,
+          "csi": null,
+          "brier": 0.0,
+          "log_loss": -0.0,
+          "bss": 1.0
+        }
+      },
+      "6": {
+        "climatology": {
+          "n": 112,
+          "events": 3,
+          "hits": 0,
+          "misses": 3,
+          "false_alarms": 0,
+          "pod": 0.0,
+          "far": null,
+          "csi": 0.0,
+          "brier": 0.02352,
+          "log_loss": 0.0885
+        },
+        "ml": {
+          "n": 112,
+          "events": 3,
+          "hits": 0,
+          "misses": 3,
+          "false_alarms": 0,
+          "pod": 0.0,
+          "far": null,
+          "csi": 0.0,
+          "brier": 0.02114,
+          "log_loss": 0.0774,
+          "bss": 0.101
+        },
+        "rule": {
+          "n": 112,
+          "events": 3,
+          "hits": 1,
+          "misses": 2,
+          "false_alarms": 1,
+          "pod": 0.333,
+          "far": 0.5,
+          "csi": 0.25,
+          "brier": 0.02679,
+          "log_loss": 0.3701,
+          "bss": -0.139
+        },
+        "icon_snowfall": {
+          "n": 112,
+          "events": 3,
+          "hits": 0,
+          "misses": 3,
+          "false_alarms": 0,
+          "pod": 0.0,
+          "far": null,
+          "csi": 0.0,
+          "brier": 0.02679,
+          "log_loss": 0.3701,
+          "bss": -0.139
+        }
+      },
+      "8": {
+        "climatology": {
+          "n": 111,
+          "events": 2,
+          "hits": 0,
+          "misses": 2,
+          "false_alarms": 0,
+          "pod": 0.0,
+          "far": null,
+          "csi": 0.0,
+          "brier": 0.01631,
+          "log_loss": 0.0681
+        },
+        "ml": {
+          "n": 111,
+          "events": 2,
+          "hits": 0,
+          "misses": 2,
+          "false_alarms": 0,
+          "pod": 0.0,
+          "far": null,
+          "csi": 0.0,
+          "brier": 0.01237,
+          "log_loss": 0.0498,
+          "bss": 0.242
+        },
+        "rule": {
+          "n": 111,
+          "events": 2,
+          "hits": 1,
+          "misses": 1,
+          "false_alarms": 1,
+          "pod": 0.5,
+          "far": 0.5,
+          "csi": 0.333,
+          "brier": 0.01802,
+          "log_loss": 0.2489,
+          "bss": -0.105
+        },
+        "icon_snowfall": {
+          "n": 111,
+          "events": 2,
+          "hits": 0,
+          "misses": 2,
+          "false_alarms": 0,
+          "pod": 0.0,
+          "far": null,
+          "csi": 0.0,
+          "brier": 0.01802,
+          "log_loss": 0.2489,
+          "bss": -0.105
+        }
+      },
+      "24": {
+        "climatology": {
+          "n": 112,
+          "events": 1,
+          "hits": 0,
+          "misses": 1,
+          "false_alarms": 0,
+          "pod": 0.0,
+          "far": null,
+          "csi": 0.0,
+          "brier": 0.00897,
+          "log_loss": 0.0485
+        },
+        "ml": {
+          "n": 112,
+          "events": 1,
+          "hits": 0,
+          "misses": 1,
+          "false_alarms": 0,
+          "pod": 0.0,
+          "far": null,
+          "csi": 0.0,
+          "brier": 0.00946,
+          "log_loss": 0.0433,
+          "bss": -0.055
+        },
+        "rule": {
+          "n": 112,
+          "events": 1,
+          "hits": 0,
+          "misses": 1,
+          "false_alarms": 1,
+          "pod": 0.0,
+          "far": 1.0,
+          "csi": 0.0,
+          "brier": 0.01786,
+          "log_loss": 0.2467,
+          "bss": -0.991
+        },
+        "icon_snowfall": {
+          "n": 112,
+          "events": 1,
+          "hits": 0,
+          "misses": 1,
+          "false_alarms": 0,
+          "pod": 0.0,
+          "far": null,
+          "csi": 0.0,
+          "brier": 0.00893,
+          "log_loss": 0.1234,
+          "bss": 0.004
+        }
+      }
+    },
+    "event_valid_times": {
+      "1": [],
+      "6": [
+        "2026-12-07T21:00:00Z",
+        "2026-12-08T09:00:00Z",
+        "2026-12-08T21:00:00Z"
+      ],
+      "8": [
+        "2026-12-07T23:00:00Z",
+        "2026-12-08T11:00:00Z"
+      ],
+      "24": [
+        "2026-12-07T15:00:00Z"
+      ]
+    },
+    "warning": "Fewer than 20 event hours: scores are not reliable."
+  }
+}

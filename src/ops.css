@@ -1,0 +1,182 @@
+/* Operations console (#ops). Grey by default; red, amber and blue carry meaning only. */
+.ops{position:fixed;inset:0;display:grid;grid-template-rows:48px minmax(0,1fr) 206px;min-width:1100px;overflow:hidden;background:#15181c;color:#eef0f3;font:13px/1.35 -apple-system,BlinkMacSystemFont,Inter,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;letter-spacing:0}
+.ops button{all:unset;box-sizing:border-box;cursor:pointer;transition:none}
+.ops button:not(:disabled):active{transform:none}
+.ops button:focus-visible,.ops-track:focus-visible,.ops .leaflet-marker-icon:focus-visible{outline:2px solid #5b9cf5;outline-offset:-2px}
+.ops i{font-style:normal;color:#a3abb6}
+.ops b{font-weight:600}
+.ops h2{margin:0;font-size:13px;font-weight:600;letter-spacing:0;color:inherit}
+.ops-head{display:flex;align-items:center;gap:24px;padding:0 16px;border-bottom:1px solid #2a2f36;white-space:nowrap}
+.ops-head p{margin:0;flex:1;font-size:15px;overflow:hidden;text-overflow:ellipsis}
+.ops-head p strong{font-weight:600;margin-right:16px}
+.ops .ops-home{font-weight:600}
+.ops .ops-home:hover,.ops .ops-status:hover{text-decoration:underline;text-underline-offset:3px}
+.ops-clock{color:#a3abb6}
+.ops-clock strong{color:#eef0f3;font-size:17px;font-weight:600}
+.ops-clock span{margin-left:14px}
+.ops-body{display:grid;grid-template-columns:300px minmax(0,1fr) 340px;min-height:0}
+.ops-left{border-right:1px solid #2a2f36;overflow:auto;min-height:0}
+.ops-title{display:flex;justify-content:space-between;gap:8px;padding:14px 16px 8px;white-space:nowrap}
+.ops-title span,.ops .ops-cols{color:#a3abb6}
+.ops-row~.ops-title{border-top:1px solid #2a2f36;padding-top:18px}
+.ops .ops-runway,.ops button.ops-runway{grid-template-columns:52px 1fr 112px}
+.ops-cols{display:grid;gap:8px;padding:0 16px 6px;font-size:12px}
+.ops-cols span:last-child,.ops-row>span:last-child,.ops-weather span{text-align:right;white-space:nowrap}
+.ops button.ops-row{display:grid;width:100%;align-items:center;gap:8px;min-height:32px;padding:0 16px;border-top:1px solid #2a2f36}
+.ops button.ops-row.ops-runway{min-height:36px}
+.ops button.ops-row:hover{background:#20252b}
+.ops button.ops-row[aria-pressed=true]{background:#24344d}
+.ops-row i{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ops button.ops-aircraft{grid-template-columns:76px minmax(0,1fr) auto}
+.ops button.ops-flight{grid-template-columns:42px minmax(0,1fr) auto}
+.ops-weather{display:grid;grid-template-columns:1fr 88px 84px;gap:8px;padding:6px 16px;border-top:1px solid #2a2f36}
+.ops-weather.ops-cols{border:0;padding-top:0}
+.ops-empty{margin:0;padding:14px 16px;color:#a3abb6}
+.ops-map{position:relative;min-width:0;min-height:0;isolation:isolate}
+.ops-map-host{position:absolute;inset:0;background:#0d0f11;font:inherit}
+.ops-map-host .leaflet-tile-pane{filter:grayscale(.8) brightness(.6) contrast(1.05)}
+.ops-map .leaflet-control-attribution{background:#15181cc0;color:#c3c9d1;font-size:11px;padding:3px 8px}
+.ops-label span{position:absolute;white-space:nowrap;padding:3px 6px;background:#15181ce0;font-size:12px;line-height:16px}
+.ops-label.is-right span{left:8px;top:-11px}.ops-label.is-left span{right:8px;top:-11px}.ops-label.is-top span{left:0;bottom:8px;transform:translateX(-50%)}
+.ops-plane svg{display:block;overflow:visible}
+.ops-plane i{position:absolute;left:21px;top:-1px;padding:3px 6px;white-space:nowrap;background:#15181ce0;color:inherit;font-size:12px;line-height:16px;font-weight:500}
+.ops-wind,.ops-map-note{position:absolute;z-index:1000;left:16px;top:14px;display:flex;align-items:center;gap:8px;padding:6px 10px 6px 8px;background:#15181ce0;pointer-events:none}
+.ops-map-note{top:56px;margin:0;color:#f0a848}
+.ops-zoom{position:absolute;z-index:1000;right:16px;top:14px;display:grid;gap:1px}
+.ops .ops-zoom button{width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:#1b1f24;font-size:16px}
+.ops .ops-zoom button:hover{background:#2a2f36}
+.ops-right{border-left:1px solid #2a2f36;overflow:auto;min-height:0}
+.ops-tabs{display:flex;gap:18px;padding:14px 16px 0;border-bottom:1px solid #2a2f36}
+.ops .ops-tabs button{padding-bottom:7px;color:#a3abb6;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.ops .ops-tabs button:hover{color:#eef0f3}
+.ops .ops-tabs button[aria-pressed=true]{color:#eef0f3;border-color:#eef0f3;font-weight:600}
+.ops-list{overflow:auto;min-height:0}
+.ops button.ops-row:first-child{border-top-color:transparent}
+.ops-details{padding:14px 16px 12px}
+.ops-left .ops-details{border-top:1px solid #2a2f36}
+.ops-details>div{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+.ops-details h2{font-size:15px}
+.ops .ops-details button{color:#a3abb6}.ops .ops-details button:hover{color:#eef0f3}
+.ops-details dl{margin:0}
+.ops-details dl div{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px;padding:5px 0}
+.ops-details dt{color:#a3abb6}.ops-details dd{margin:0}
+.ops-time{border-top:1px solid #2a2f36;padding:12px 16px 0;display:grid;grid-template-columns:284px minmax(0,1fr)}
+.ops-time-labels{display:grid;grid-template-rows:20px 26px 26px 98px;padding-right:16px}
+.ops-time-labels>span{align-self:center}
+.ops-time-labels>span:last-child{align-self:start;padding-top:8px}
+.ops-time-labels i{display:block;font-size:12px}
+.ops-track{position:relative;height:170px;cursor:col-resize;touch-action:none;user-select:none}
+.ops-track>span{position:absolute;pointer-events:none}
+.ops-tick{top:0;height:170px;border-left:1px solid #2a2f36;padding-left:5px;font-size:12px;color:#a3abb6;white-space:nowrap}
+.ops-tick.is-day{border-color:#59616c}
+.ops-band{height:18px;box-sizing:border-box;border-right:2px solid #15181c;padding:0 6px;font-size:12px;line-height:18px;background:#343b45;overflow:hidden;white-space:nowrap}
+.ops-band.is-07{background:#d5dae1;color:#15181c}.ops-band.is-bad{background:#a13c3c;color:#fff}.ops-band.is-none{background:#22272d}
+.ops-zero{left:0;right:0;border-top:1px solid #59616c}
+.ops-limit{left:0;right:0;border-top:1px dashed #ee7a7a}
+.ops-track .ops-limit i{position:absolute;right:0;bottom:2px;font-size:12px;color:#ee8a8a;background:#15181c;padding-left:6px}
+.ops-cursor{top:20px;height:148px;box-sizing:border-box;border:1px solid #5b9cf5;background:#5b9cf522}
+.ops ::-webkit-scrollbar{width:8px}.ops ::-webkit-scrollbar-thumb{background:#3a414a}.ops ::-webkit-scrollbar-track{background:transparent}
+
+/* views */
+.ops-views,.ops-test{display:flex;gap:2px;padding:2px;background:#0d0f11;border-radius:7px}
+.ops .ops-views button,.ops .ops-test button{padding:5px 14px;border-radius:5px;color:#a3abb6}
+.ops .ops-views button:hover,.ops .ops-test button:hover{color:#eef0f3}
+.ops .ops-views button[aria-pressed=true],.ops .ops-test button[aria-pressed=true]{background:#343b45;color:#eef0f3;font-weight:600}
+.ops .ops-head p button:hover strong{text-decoration:underline;text-underline-offset:3px}
+.ops-body{grid-template-columns:300px minmax(0,1fr) 320px}
+.ops-body.is-all{grid-template-columns:300px minmax(0,1fr) minmax(0,1fr)}
+.ops-side{border-right:1px solid #2a2f36;display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0}
+.ops-half{display:grid;grid-template-rows:auto minmax(0,1fr) minmax(120px,34%);min-height:0;min-width:0}
+.ops-half+.ops-half{border-left:1px solid #2a2f36}
+.ops-half .ops-title{border-bottom:1px solid #2a2f36;padding-bottom:10px}
+.ops-half>.ops-list,.ops-tabbed{border-top:1px solid #2a2f36}
+.ops-tabbed{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.ops-half .ops-tabs{padding-top:9px}
+.ops .ops-title button:hover{text-decoration:underline;text-underline-offset:3px}
+.ops-title h2 i{font-weight:400;margin-left:2px}
+.ops-list h3{margin:0;padding:12px 16px 7px;font-size:12px;font-weight:400;letter-spacing:0;color:#a3abb6}
+.ops-list section+section h3{border-top:1px solid #2a2f36}
+.ops-list h3+button.ops-row:first-of-type{border-top-color:#2a2f36}
+/* map layers, taxiway names, route goal */
+.ops-layers{position:absolute;z-index:1000;left:16px;top:14px;display:flex;background:#15181ce0}
+.ops .ops-layers button{display:flex;align-items:center;gap:7px;padding:7px 10px;white-space:nowrap}
+.ops-layers span{width:11px;height:11px;box-sizing:border-box;border:1px solid #a3abb6}
+.ops-layers button[aria-pressed=true] span{background:#eef0f3;border-color:#eef0f3}
+.ops-half .ops-layers{left:10px;top:10px}.ops-half .ops .ops-layers button{padding:6px 8px}
+.ops-test{position:absolute;z-index:1000;left:16px;bottom:16px}
+.ops-taxiway span,.ops-stand span,.ops-goal span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-size:11px;line-height:14px;padding:0 4px}
+.ops-taxiway span{background:#c9d2dce6;color:#15181c;font-weight:600}
+.ops-stand span{background:#15181ce0;color:#c3c9d1}
+.ops-goal span{transform:translate(calc(-100% - 12px),-50%);padding:3px 7px;font-size:12px;line-height:16px;font-weight:600;background:#5b9cf5;color:#0d1117}
+.ops-goal.is-below span{transform:translate(calc(-100% - 12px),6px)}
+.ops-goal.is-right span{transform:translate(12px,6px)}
+/* time strips: ground time and runway movements */
+.ops-strip{border-top:1px solid #2a2f36;display:grid;grid-template-rows:30px minmax(0,1fr);min-height:0}
+.ops-strip-head{display:grid;grid-template-columns:284px minmax(0,1fr);padding:0 24px 0 16px;align-items:center}
+.ops-strip-head b{display:flex;justify-content:space-between;padding-right:16px}
+.ops-strip-head b i{font-weight:400;font-size:12px}
+.ops-strip-head>span{position:relative;height:100%;overflow:hidden}
+.ops-strip-head>span i{position:absolute;top:7px;padding-left:5px;border-left:1px solid #59616c;font-size:12px;line-height:16px}
+.ops-lanes{overflow-y:scroll;min-height:0}
+.ops .ops-lane{display:grid;grid-template-columns:84px minmax(0,1fr) auto minmax(0,calc(100% - 284px));width:100%;height:25px;align-items:center;padding:0 16px;border-top:1px solid #22272d}
+.is-tall .ops-lane{height:40px!important}
+.ops .ops-lane:hover{background:#20252b}.ops .ops-lane[aria-pressed=true]{background:#24344d}
+.ops-lane em{font-style:normal;padding-right:16px;white-space:nowrap}
+.is-tall .ops-lane em{color:#a3abb6}
+.ops-lane>span{position:relative;height:100%;overflow:hidden}
+.ops-lane>span>*{position:absolute}
+.ops-lane .is-taxi{top:9px;height:6px;background:#8b95a1}
+.ops-lane .is-still{top:5px;height:14px;background:#e3e7ec}
+.ops-lane .is-expected{top:4px;height:16px;background:#5b9cf566;font-size:11px;line-height:16px;padding-left:4px;box-sizing:border-box;overflow:hidden}
+/* mark above, flight below it: marks of neighbouring movements never run through a label */
+.ops-lane .is-event{top:5px;height:14px;border-right:3px solid #eef0f3;font-size:12px;line-height:46px;white-space:nowrap;transform:translateX(-100%)}
+.ops-lane u{top:0;bottom:0;border-left:2px solid #5b9cf5}
+/* decisions: what needs an answer on the left, the evidence for it on the right */
+.ops{grid-template-columns:minmax(0,1fr)}.ops-head p{min-width:0}
+.ops.is-decisions{grid-template-rows:48px minmax(0,1fr)}
+.ops-decisions{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:0}
+.ops-queue{border-right:1px solid #2a2f36;overflow:auto;min-height:0}
+.ops .ops-card{display:grid;gap:3px;width:100%;padding:9px 16px;border-top:1px solid #2a2f36}
+.ops-card strong{font-size:15px;font-weight:600}
+.ops-card.is-open{background:#24344d;padding:12px 16px}
+.ops button.ops-card:hover{background:#20252b}
+.ops-card+.ops-title,.ops-empty+.ops-title{border-top:1px solid #2a2f36;margin-top:12px}
+.ops-card.is-note{margin-top:16px}
+.ops-case{display:grid;grid-template-rows:auto 262px minmax(0,1fr);min-height:0;min-width:0}
+.ops-verdict{display:flex;justify-content:space-between;gap:24px;padding:16px 24px 14px}
+.ops-verdict h1{margin:0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:0;color:inherit}
+.ops-verdict p{margin:6px 0 0;font-size:14px;line-height:1.45;max-width:760px}
+.ops-verdict>div+div{display:flex;gap:8px;align-items:start}
+.ops .ops-verdict button{padding:7px 14px;border-radius:5px;background:#2a2f36;white-space:nowrap}
+.ops .ops-verdict .ops-main{background:#eef0f3;color:#15181c;font-weight:600}
+.ops-affected{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);border-top:1px solid #2a2f36;min-height:0}
+.ops-affected>div:first-child{display:grid;grid-template-rows:auto auto minmax(0,1fr);min-height:0}
+.ops-affected .ops-map{border-left:1px solid #2a2f36}
+.ops-affected .ops-title{padding-left:24px}
+.ops .ops-dep,.ops button.ops-dep{grid-template-columns:84px minmax(0,1fr) 84px 84px 84px;padding-left:24px}
+.ops-dep span{text-align:right}.ops-dep.ops-cols span:nth-child(-n+2){text-align:left}
+.ops-plan{display:grid;grid-template-columns:48px 84px minmax(0,1fr) 56px;gap:8px;align-items:center;min-height:30px;padding:0 24px;border-top:1px solid #2a2f36}
+.ops-affected .ops-empty{padding:4px 24px 10px}
+.ops-meteo{display:grid;grid-template-columns:184px minmax(0,1fr);padding:0 24px;border-top:1px solid #2a2f36;min-height:0}
+.ops-meteo-labels{position:relative;font-size:12px;line-height:16px}.ops-meteo-labels>*{position:absolute;left:0;white-space:nowrap}
+.ops-meteo-plot{position:relative;font-size:12px;line-height:16px}
+.ops-meteo-plot>span,.ops-meteo-plot>svg,.ops-meteo-few{position:absolute}
+.ops-meteo-plot>svg{left:0;width:100%;height:96px}
+.ops-meteo-span{top:90px;height:140px;background:#f0a8481f}
+.ops-meteo-grid{left:0;right:0;border-top:1px solid #2a2f36}.ops-meteo-grid.is-zero{border-color:#59616c}
+.ops-meteo-grid i{position:absolute;right:100%;top:-9px;padding-right:8px}
+.ops-meteo-tip{left:0;right:0;border-top:1px dashed #c3c9d1}
+.ops-meteo-base{left:0;right:0;top:230px;border-top:1px solid #59616c}
+.ops-meteo-few{top:208px}
+.ops-meteo-hour{top:0;height:262px;text-align:center}
+.ops-meteo-hour>*{position:absolute}
+.ops-meteo-hour em{left:0;top:6px;font-style:normal;color:#a3abb6;white-space:nowrap}
+.ops-meteo-hour svg{left:50%;top:25px;width:28px;height:28px;margin-left:-14px;fill:none;stroke:currentColor;stroke-width:1.5}
+.ops-meteo-hour b{left:0;right:0;top:56px;font-weight:400}
+.ops-meteo-hour s{left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#eef0f3}
+.ops-meteo-hour u{left:16%;right:16%;bottom:32px}
+.ops-meteo-hour q{left:0;right:0;quotes:none}
+.ops-meteo-od{top:236px;height:18px;box-sizing:border-box;padding:0 6px;line-height:18px;overflow:hidden;white-space:nowrap}
+.ops-meteo-od.is-used{background:#343b45}.ops-meteo-od.is-expected{background:#1f242a;box-shadow:inset 0 0 0 1px #59616c}.ops-meteo-od.is-change{background:#f0a84840;box-shadow:inset 0 0 0 1px #f0a848}
+.ops-meteo-now{top:90px;height:166px;border-left:2px solid #5b9cf5}
+@media (max-width:1320px){.ops-meteo-hour.is-odd b,.ops-meteo-hour.is-odd svg{display:none}}

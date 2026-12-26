@@ -237,3 +237,12 @@ The recent input is DWD station 01420 exactly one hour before the reference, wit
 ### Online learning, 2 November 2026
 
 Additive only; schema versions are unchanged. `forecast[].temperature_c` (raw 2 m temperature), `forecast[].online` (hourly-learned wind/temperature with raw values, status and runway components) and top-level `online_learning` are new. `GET /api/online-learning` serves `data/online/report.json`. Existing raw, `ml`, operating-direction and RWY18 fields keep their meaning and still use their previous inputs. Field list and evaluation: [online-learning.md](online-learning.md).
+
+### Snow log, verification and today's correction, 13 December 2026
+
+Additive only, in `winter.json` (schema `winter-0.1` unchanged):
+- `hours[0].ml.p_winter_6h_corrected` is new, and only present when the correction model `snow-mos-v3-obs` is trained and the METAR of the hour before the window exists.
+- `ml.window_model.correction` gives the status, the observation used and the threshold.
+- `snow_verification` holds today's four UTC blocks (forecast at the 8 h order lead, latest forecast, observed, outcome), running scores and log metadata.
+
+`p_winter_6h` keeps its meaning. `GET /api/winter-snow-verification` serves `data/winter-snow-verification.json` (schema `winter-snow-verification-0.1`). Field list: [winter-service.md](winter-service.md), section "Snow log, check against observations and today's correction".

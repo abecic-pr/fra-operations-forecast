@@ -130,6 +130,8 @@ def refresh(root, history_days=14, archive_days=7, labels_path=None, live_only=F
     temperatures = attempt("DWD temperature", lambda: dwd_temperature(client, now - timedelta(days=1), datetime.now(UTC) + timedelta(minutes=1)), {})
     from .online import step as learn_online
     attempt("online learning", lambda: learn_online(root, snapshot, dwd, temperatures), None)
+    from .winter import refresh_winter
+    attempt("winter service", lambda: refresh_winter(root, client, now=datetime.now(UTC), progress=progress), None)
     snapshot["runway18_departures_url"] = "/api/runway18/departures"
     write_json(root / "forecast.json", snapshot)
     from .verification import remember_forecast

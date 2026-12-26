@@ -30,7 +30,7 @@ export function AirportDirectionLayer({map,view}:{map:L.Map|null;view:WindView})
         L.marker([lat,lng],{pane:'aircraft-directions',interactive:false,keyboard:false,icon:L.divIcon({className:'aircraft-arrow',iconSize:[26,26],iconAnchor:[13,13],html:`<svg viewBox="0 0 26 26" style="color:${color};transform:rotate(${heading}deg)"><path d="M13 23V4M5 12l8-8 8 8"/></svg>`})}).addTo(group);
       }
       const endName=south?'18':arrival?(direction.direction==='07'?(runway.ref==='07L/25R'?'07L':'07R'):(runway.ref==='07L/25R'?'25R':'25L')):(direction.direction==='07'?'07C':'25C');
-      L.marker([end[1],end[0]],{pane:'aircraft-directions',interactive:false,keyboard:false,icon:L.divIcon({className:'aircraft-runway-label',iconSize:[80,25],iconAnchor:south?[-12,12]:[40,-9],html:`<span>${endName} · ${arrival?'Landing':'Departure'}</span>`})}).addTo(group);
+      L.marker([end[1],end[0]],{pane:'aircraft-directions',interactive:false,keyboard:false,icon:L.divIcon({className:'aircraft-runway-label',iconSize:[56,25],iconAnchor:south?[-12,12]:[28,-9],html:`<span class="${arrival?'is-landing':'is-departure'}">${endName} ${arrival?'↘':'↗'}</span>`})}).addTo(group);
     }
     return()=>{group.remove();};
   },[map,runways,direction.direction,direction.heading,tone.color]);

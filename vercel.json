@@ -10,7 +10,7 @@
     "api/index.py": {
       "maxDuration": 300,
       "includeFiles": "deployment-data/**",
-      "excludeFiles": "{node_modules/**,src/**,public/**,branding/**,output/**,tests/**,.venv/**,data/**,**/tests/**,**/__pycache__/**}"
+      "excludeFiles": "{node_modules/**,src/**,public/**,dist/**,branding/**,output/**,tests/**,.venv/**,data/**,**/tests/**,**/__pycache__/**}"
     }
   },
   "rewrites": [
@@ -25,6 +25,14 @@
     {
       "source": "/how-it-works/:path*",
       "destination": "/api/index?_route=/how-it-works/:path*"
+    },
+    {
+      "source": "/data-sources",
+      "destination": "/api/index?_route=/data-sources"
+    },
+    {
+      "source": "/data-sources/:path*",
+      "destination": "/api/index?_route=/data-sources/:path*"
     }
   ]
 }

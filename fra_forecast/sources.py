@@ -24,11 +24,12 @@ LIVE_FIELDS = WIND_FIELDS + ",temperature_2m"  # temperature feeds online learni
 LAT, LON = 50.0259, 8.5213  # DWD station, for forecast/observation alignment.
 
 
-def write_json(path, data):
+def write_json(path, data, compact=False):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + ".tmp")
-    temp.write_text(json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
+    text = json.dumps(data, separators=(",", ":"), ensure_ascii=False, allow_nan=False) if compact else json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)
+    temp.write_text(text + "\n")
     temp.replace(path)
 
 
@@ -53,7 +54,7 @@ class SourceClient:
         self.attempts = attempts
         self.checks = []
 
-    def get(self, source, url, immutable=False):
+    def get(self, source, url, immutable=False, store=True):
         key = hashlib.sha256(url.encode()).hexdigest()[:20]
         folder = self.root / "raw" / source
         folder.mkdir(parents=True, exist_ok=True)
@@ -80,8 +81,9 @@ class SourceClient:
                     snapshot_key = f"{key}-{time.time_ns()}"
                     body_path = folder / f"{snapshot_key}.bin"
                     meta_path = folder / f"{snapshot_key}.json"
-                body_path.write_bytes(body)
-                write_json(meta_path, meta)
+                if store:  # large binaries (radar) keep provenance only: URL, time and hash
+                    body_path.write_bytes(body)
+                    write_json(meta_path, meta)
                 self.checks.append(meta)
                 return body, meta
             except (OSError, ValueError) as exc:
