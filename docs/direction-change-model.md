@@ -39,6 +39,7 @@ Always giving the average frequency scores 0.202, so the rule is hardly better t
 ## Limits
 
 - **Better at whether than at when.** With the version frozen before the test the 3 h hits were 10 of 18 (false alerts 17 of 114). The figures above include one later fix: the night closure now follows local time. Daytime changes alone were 3 of 10 for both the frozen model and the rule.
+- **The wind band is too narrow.** The 10-90 % range of the October error paths held 72 % of the measured hours in the test period (76 % up to 6 h ahead, 67 % from 18 h), not 80 %. Label it with the measured share.
 - 18 changes are few, and runs on one day are not independent. The 19th change came 1 h 41 min after another and could not be scored.
 - 16 of the 55 test days had been looked at before, in an earlier replay of the rule.
 - 18 Dec was missed: the change came at 15:01, the span began at 17:00.
