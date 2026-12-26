@@ -316,4 +316,20 @@ Requested by Philipp: the reduced console design from the canvas ("Ops-Konsole 2
 - **Time:** the first timeline cell is the measured METAR wind, the others are forecast hours. "Now" is not rated usable or not usable, because the backend does not rate a METAR without gusts.
 - **Headwind chart and "Tightest hour":** calculated from the mean forecast wind on the runway heading against the 10 kt landing or 15 kt departure limit. This is a rule value, not a probability.
 - **Aircraft shown:** FRA traffic only. Unmatched aircraft above 10,000 ft are left out. Altitudes below 5,000 ft are converted from pressure altitude to height above sea level with the measured QNH.
-- **Not included yet:** ground time, taxi routes and winter service.
+- **Not included yet:** winter service. Ground time and taxi routes followed on the same day, see below.
+
+## Update: ground, air and combined view with taxi routes (26 Dec 2026)
+
+Requested by Philipp: switch between all aircraft on the ground (with taxiways), all aircraft landing or departing, and both together; time every aircraft on the ground, predict its route and predict it again when the operating direction changes.
+
+- **Views:** `#ops` (All), `#ops/ground`, `#ops/air`. Files: `src/OpsConsole.tsx`, `src/OpsMap.tsx`, `src/opsShared.ts`, `src/data/ground.ts`, `src/data/ops.ts`, `src/ops.css`.
+- **Ground time:** counted in the browser from received positions, while the console is open; kept in `sessionStorage`, so a reload does not restart it. It is exact only if the landing was seen. Otherwise it is a minimum and shown with "≥". An aircraft without signal stays listed, paler, for 3 min. Aircraft with the transponder off are not visible at all.
+- **`GET /api/taxi-routes`** (schema `taxi-routes-0.1`, `fra_forecast/taxi_routes.py`), additive, polled every 10 s:
+  - `aircraft[]`: `hex`, `observed_at`, `phase` (`departure`, `arrival`, `unknown`), `directions["25"|"07"]` with `runways` and `excluded`, `routes[runway]` with `path` ([lat, lon]), `taxiways`, `length_m`, `line_up_s` (`median`, `from`, `to`, `n`; seconds after `observed_at`; null with too few records).
+  - Both operating directions are always included. The console uses the direction reported by DFS and switches the route as soon as that changes. "Test change to 07" (or 25) shows the effect beforehand.
+  - The assigned runway is not published. Every possible runway is listed and none is a prediction of the assignment. A runway is left out if fewer than 4 % of at least 20 recorded departures from that spot used it.
+  - Arrivals have no route, because their stand is not published. The flight board can already show the next departure of an aircraft that is taxiing in; where at most 2 % of recorded movements were departures, the position decides. On the four test days this recognised 1,151 of 1,285 arrivals and hit 4 of 680 departures.
+- **Model:** taxiway network from OpenStreetMap, edge costs learned from recorded ADS-B taxi movements (12 days, 2 Nov to 9 Dec 2026). `scripts/taxi_model.py` rebuilds it.
+- **Evaluation** on four later, unseen days (11, 18, 20 and 22 Dec 2026), 545 departures, runway given: 82 % of the later positions lie within 35 m of the predicted route, against 54 % for the shortest path. Line-up time is off by 115 s on average, against 161 s for a constant. Close to the runway a constant is better (69 s against 85 s). 265 runway exclusions, none wrong. The network was read from the map as of 16 Dec 2026. Only movements with a usable ADS-B track are in the evaluation.
+- **Licence:** `fra_forecast/models/taxi-routes-v1.json.gz` is a database derived from adsb.lol and OpenStreetMap and is under ODbL 1.0, like its sources. It holds no registration, hex code, callsign or date, only the airline prefix.
+- **Needed for operational use:** surface surveillance (A-SMGCS), off-block and in-block times, assigned runway and stand from Fraport.

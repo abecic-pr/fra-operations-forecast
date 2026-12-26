@@ -237,6 +237,8 @@ def parse(payload, fetched_at, index, now):
             continue
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             continue
+        if str(ac.get("category") or "").startswith("C"):  # surface vehicles and obstacles, not aircraft
+            continue
         alt = ac.get("alt_baro")
         callsign = (ac.get("flight") or "").strip() or None
         track = ac.get("track") if isinstance(ac.get("track"), (int, float)) else ac.get("true_heading")

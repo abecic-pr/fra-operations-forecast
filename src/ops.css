@@ -45,14 +45,15 @@
 .ops-zoom{position:absolute;z-index:1000;right:16px;top:14px;display:grid;gap:1px}
 .ops .ops-zoom button{width:32px;height:32px;display:flex;align-items:center;justify-content:center;background:#1b1f24;font-size:16px}
 .ops .ops-zoom button:hover{background:#2a2f36}
-.ops-right{border-left:1px solid #2a2f36;display:grid;grid-template-rows:auto minmax(0,1fr) auto;min-height:0}
+.ops-right{border-left:1px solid #2a2f36;overflow:auto;min-height:0}
 .ops-tabs{display:flex;gap:18px;padding:14px 16px 0;border-bottom:1px solid #2a2f36}
 .ops .ops-tabs button{padding-bottom:7px;color:#a3abb6;border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .ops .ops-tabs button:hover{color:#eef0f3}
 .ops .ops-tabs button[aria-pressed=true]{color:#eef0f3;border-color:#eef0f3;font-weight:600}
 .ops-list{overflow:auto;min-height:0}
 .ops button.ops-row:first-child{border-top-color:transparent}
-.ops-details{border-top:1px solid #2a2f36;background:#1b1f24;padding:14px 16px 12px;min-height:252px}
+.ops-details{padding:14px 16px 12px}
+.ops-left .ops-details{border-top:1px solid #2a2f36}
 .ops-details>div{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
 .ops-details h2{font-size:15px}
 .ops .ops-details button{color:#a3abb6}.ops .ops-details button:hover{color:#eef0f3}
@@ -75,3 +76,58 @@
 .ops-track .ops-limit i{position:absolute;right:0;bottom:2px;font-size:12px;color:#ee8a8a;background:#15181c;padding-left:6px}
 .ops-cursor{top:20px;height:148px;box-sizing:border-box;border:1px solid #5b9cf5;background:#5b9cf522}
 .ops ::-webkit-scrollbar{width:8px}.ops ::-webkit-scrollbar-thumb{background:#3a414a}.ops ::-webkit-scrollbar-track{background:transparent}
+
+/* views */
+.ops-views,.ops-test{display:flex;gap:2px;padding:2px;background:#0d0f11;border-radius:7px}
+.ops .ops-views button,.ops .ops-test button{padding:5px 14px;border-radius:5px;color:#a3abb6}
+.ops .ops-views button:hover,.ops .ops-test button:hover{color:#eef0f3}
+.ops .ops-views button[aria-pressed=true],.ops .ops-test button[aria-pressed=true]{background:#343b45;color:#eef0f3;font-weight:600}
+.ops .ops-head p button:hover strong{text-decoration:underline;text-underline-offset:3px}
+.ops-body{grid-template-columns:300px minmax(0,1fr) 320px}
+.ops-body.is-all{grid-template-columns:300px minmax(0,1fr) minmax(0,1fr)}
+.ops-side{border-right:1px solid #2a2f36;display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0;min-width:0}
+.ops-half{display:grid;grid-template-rows:auto minmax(0,1fr) minmax(120px,34%);min-height:0;min-width:0}
+.ops-half+.ops-half{border-left:1px solid #2a2f36}
+.ops-half .ops-title{border-bottom:1px solid #2a2f36;padding-bottom:10px}
+.ops-half>.ops-list,.ops-tabbed{border-top:1px solid #2a2f36}
+.ops-tabbed{display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+.ops-half .ops-tabs{padding-top:9px}
+.ops .ops-title button:hover{text-decoration:underline;text-underline-offset:3px}
+.ops-title h2 i{font-weight:400;margin-left:2px}
+.ops-list h3{margin:0;padding:12px 16px 7px;font-size:12px;font-weight:400;letter-spacing:0;color:#a3abb6}
+.ops-list section+section h3{border-top:1px solid #2a2f36}
+.ops-list h3+button.ops-row:first-of-type{border-top-color:#2a2f36}
+/* map layers, taxiway names, route goal */
+.ops-layers{position:absolute;z-index:1000;left:16px;top:14px;display:flex;background:#15181ce0}
+.ops .ops-layers button{display:flex;align-items:center;gap:7px;padding:7px 10px;white-space:nowrap}
+.ops-layers span{width:11px;height:11px;box-sizing:border-box;border:1px solid #a3abb6}
+.ops-layers button[aria-pressed=true] span{background:#eef0f3;border-color:#eef0f3}
+.ops-half .ops-layers{left:10px;top:10px}.ops-half .ops .ops-layers button{padding:6px 8px}
+.ops-test{position:absolute;z-index:1000;left:16px;bottom:16px}
+.ops-taxiway span,.ops-stand span,.ops-goal span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;font-size:11px;line-height:14px;padding:0 4px}
+.ops-taxiway span{background:#c9d2dce6;color:#15181c;font-weight:600}
+.ops-stand span{background:#15181ce0;color:#c3c9d1}
+.ops-goal span{transform:translate(calc(-100% - 12px),-50%);padding:3px 7px;font-size:12px;line-height:16px;font-weight:600;background:#5b9cf5;color:#0d1117}
+.ops-goal.is-below span{transform:translate(calc(-100% - 12px),6px)}
+.ops-goal.is-right span{transform:translate(12px,6px)}
+/* time strips: ground time and runway movements */
+.ops-strip{border-top:1px solid #2a2f36;display:grid;grid-template-rows:30px minmax(0,1fr);min-height:0}
+.ops-strip-head{display:grid;grid-template-columns:284px minmax(0,1fr);padding:0 24px 0 16px;align-items:center}
+.ops-strip-head b{display:flex;justify-content:space-between;padding-right:16px}
+.ops-strip-head b i{font-weight:400;font-size:12px}
+.ops-strip-head>span{position:relative;height:100%;overflow:hidden}
+.ops-strip-head>span i{position:absolute;top:7px;padding-left:5px;border-left:1px solid #59616c;font-size:12px;line-height:16px}
+.ops-lanes{overflow-y:scroll;min-height:0}
+.ops .ops-lane{display:grid;grid-template-columns:84px minmax(0,1fr) auto minmax(0,calc(100% - 284px));width:100%;height:25px;align-items:center;padding:0 16px;border-top:1px solid #22272d}
+.is-tall .ops-lane{height:40px!important}
+.ops .ops-lane:hover{background:#20252b}.ops .ops-lane[aria-pressed=true]{background:#24344d}
+.ops-lane em{font-style:normal;padding-right:16px;white-space:nowrap}
+.is-tall .ops-lane em{color:#a3abb6}
+.ops-lane>span{position:relative;height:100%;overflow:hidden}
+.ops-lane>span>*{position:absolute}
+.ops-lane .is-taxi{top:9px;height:6px;background:#8b95a1}
+.ops-lane .is-still{top:5px;height:14px;background:#e3e7ec}
+.ops-lane .is-expected{top:4px;height:16px;background:#5b9cf566;font-size:11px;line-height:16px;padding-left:4px;box-sizing:border-box;overflow:hidden}
+/* mark above, flight below it: marks of neighbouring movements never run through a label */
+.ops-lane .is-event{top:5px;height:14px;border-right:3px solid #eef0f3;font-size:12px;line-height:46px;white-space:nowrap;transform:translateX(-100%)}
+.ops-lane u{top:0;bottom:0;border-left:2px solid #5b9cf5}

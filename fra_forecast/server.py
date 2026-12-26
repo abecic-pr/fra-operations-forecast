@@ -119,6 +119,9 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, 
             if urlsplit(self.path).path == "/api/aircraft":
                 from . import aircraft
                 return self.send_json(200, aircraft.snapshot(data_dir, aircraft_fetch))
+            if urlsplit(self.path).path == "/api/taxi-routes":  # accepts a slightly older snapshot, so it seldom asks adsb.lol itself
+                from . import aircraft, taxi_routes
+                return self.send_json(200, taxi_routes.snapshot(aircraft.snapshot(data_dir, aircraft_fetch, max_age=15)))
             if urlsplit(self.path).path == "/api/operations-live":
                 from . import aircraft, operations_live
                 return self.send_json(200, operations_live.snapshot(data_dir, unh_fetch, aircraft.snapshot(data_dir, aircraft_fetch)))

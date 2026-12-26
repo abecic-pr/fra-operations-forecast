@@ -21,4 +21,4 @@ fra-forecast = "fra_forecast.cli:main"
 include = ["fra_forecast*"]
 
 [tool.setuptools.package-data]
-fra_forecast = ["presentation/*.html", "presentation/*.css", "presentation/*.js"]
+fra_forecast = ["presentation/*.html", "presentation/*.css", "presentation/*.js", "models/*.json", "models/*.json.gz"]

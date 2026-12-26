@@ -63,8 +63,8 @@ function App() {
 }
 // The console polls its own sources, so the other views' polling stays off while it is open.
 function Root(){
-  const [ops,setOps]=useState(()=>window.location.hash==='#ops');
-  useEffect(()=>{const change=()=>setOps(window.location.hash==='#ops');window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[]);
+  const [ops,setOps]=useState(()=>/^#ops(\/|$)/.test(window.location.hash));
+  useEffect(()=>{const change=()=>setOps(/^#ops(\/|$)/.test(window.location.hash));window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[]);
   return ops?<Suspense fallback={<main className="fra3d-boot">Loading console …</main>}><OpsConsole onBack={()=>{window.location.hash='#overview';}}/></Suspense>:<App/>;
 }
 inject(); // Vercel Web Analytics: anonymous, cookie-free page views (only reports on Vercel)
