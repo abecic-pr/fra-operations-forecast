@@ -127,7 +127,12 @@
 .ops-lane>span>*{position:absolute}
 .ops-lane .is-taxi{top:9px;height:6px;background:#8b95a1}
 .ops-lane .is-still{top:5px;height:14px;background:#e3e7ec}
-.ops-lane .is-expected{top:4px;height:16px;background:#5b9cf566;font-size:11px;line-height:16px;padding-left:4px;box-sizing:border-box;overflow:hidden}
+.ops-lane .is-expected,.ops-lane .is-planned{top:4px;height:16px;box-sizing:border-box;border:1px solid #5b9cf5}
+.ops-lane .is-expected{background:#5b9cf580}
+.ops-lane s{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#cfe2ff}
+.ops-lane .is-note{padding-left:8px}
+.ops-lane .is-before{transform:translateX(-100%);padding-right:8px}
+.ops-lane .is-note,.ops-lane .is-before{top:4px;font-size:12px;line-height:16px;white-space:nowrap;color:#c3c9d1}
 /* mark above, flight below it: marks of neighbouring movements never run through a label */
 .ops-lane .is-event{top:5px;height:14px;border-right:3px solid #eef0f3;font-size:12px;line-height:46px;white-space:nowrap;transform:translateX(-100%)}
 .ops-lane u{top:0;bottom:0;border-left:2px solid #5b9cf5}

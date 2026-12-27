@@ -43,6 +43,8 @@ NEAR_NM, NEAR_FT = 25, 8000
 EVENT_KEEP = timedelta(hours=3)
 EVENT_REPEAT = timedelta(minutes=60)
 _events = []
+_ground = {}  # hex -> ground stay seen by this server instance
+STAY_GAP, STAY_PARKED = timedelta(minutes=25), timedelta(hours=3)  # longest silence within one stay: anywhere, and at the same place
 
 
 def _key(prefix, number):
@@ -52,7 +54,7 @@ def _key(prefix, number):
 def _movement(flight):
     when = flight.get("estimated_at") or flight.get("scheduled_at")
     return {"id": flight["id"], "number": flight["number"], "operation": flight["operation"],
-            "airport": flight.get("airport"), "at": when, "time_basis": flight.get("time_basis")}
+            "airport": flight.get("airport"), "gate": flight.get("gate"), "at": when, "time_basis": flight.get("time_basis")}
 
 
 def registration_key(value):
@@ -173,9 +175,17 @@ def runway_observation(lat, lon, track, ground_speed, altitude, on_ground, verti
     return best[1] if best else None
 
 
-def distance_nm(lat, lon):
-    dy = (lat - FRA[0]) * 60
-    dx = (lon - FRA[1]) * 60 * math.cos(math.radians(FRA[0]))
+def next_departure(registration, index, now):
+    """The next departure the board lists for this registration (up to an hour late, within 24 hours), or None."""
+    rows = [r for r in index.get("registration", {}).get(registration_key(registration), []) if r["operation"] == "departure" and _time(r)
+            and timedelta(minutes=-60) <= _time(r) - now <= timedelta(hours=24)]
+    best = min(rows, key=_time, default=None)
+    return best and {k: best.get(k) for k in ("id", "number", "airport", "at", "gate")}
+
+
+def distance_nm(lat, lon, lat0=FRA[0], lon0=FRA[1]):
+    dy = (lat - lat0) * 60
+    dx = (lon - lon0) * 60 * math.cos(math.radians(FRA[0]))
     return math.hypot(dx, dy)
 
 
@@ -226,6 +236,37 @@ def record_events(rows, events, now):
     return list(events)
 
 
+def track_ground(rows, ground, events, now):
+    """Adds ground_since and ground_since_exact to every row on the ground, so that a console opened later shows the same clock.
+
+    Exact means the landing was seen. Parked aircraft often switch the transponder off: after a silence of up to 3 hours at the
+    same place (150 m) the stay goes on."""
+    seen = lambda v: datetime.fromisoformat(v.replace("Z", "+00:00"))
+    last = {}
+    for e in events:
+        if e["hex"] not in last or e["seen_at"] > last[e["hex"]]["seen_at"]:
+            last[e["hex"]] = e
+    for row in rows:
+        old, at = ground.get(row["hex"]), seen(row["observed_at"])
+        if not row["on_ground"]:
+            if old and at >= old["last"]:
+                del ground[row["hex"]]
+            continue
+        if old:
+            gap, apart = at - old["last"], distance_nm(row["latitude"], row["longitude"], *old["place"]) * 1852
+            if gap > STAY_PARKED or (gap > STAY_GAP and apart > 150):
+                old = None
+        old = old or {"since": at, "exact": False, "last": at, "place": None}
+        event = last.get(row["hex"])
+        if not old["exact"] and event and event["kind"] == "landing" and seen(event["seen_at"]) <= at:
+            old.update(since=min(old["since"], seen(event["seen_at"])), exact=True)
+        old.update(last=max(at, old["last"]), place=(row["latitude"], row["longitude"]))
+        ground[row["hex"]] = old
+        row["ground_since"], row["ground_since_exact"] = iso(old["since"]), old["exact"]
+    for key in [k for k, v in ground.items() if now - v["last"] > STAY_PARKED]:
+        del ground[key]
+
+
 def parse(payload, fetched_at, index, now):
     """adsb.lol v2 response → aircraft-0.1 rows. Positions older than MAX_AGE_S are dropped."""
     observed_base = payload.get("now")
@@ -240,7 +281,8 @@ def parse(payload, fetched_at, index, now):
         if str(ac.get("category") or "").startswith("C"):  # surface vehicles and obstacles, not aircraft
             continue
         alt = ac.get("alt_baro")
-        callsign = (ac.get("flight") or "").strip() or None
+        callsign = (ac.get("flight") or "").strip()
+        callsign = callsign if re.fullmatch(r"[A-Z0-9-]+", callsign) else None  # an unset transponder sends "@@@@@@@@"
         track = ac.get("track") if isinstance(ac.get("track"), (int, float)) else ac.get("true_heading")
         rows.append({
             "hex": ac.get("hex"), "callsign": callsign, "registration": ac.get("r"), "aircraft_type": ac.get("t"),
@@ -258,6 +300,7 @@ def parse(payload, fetched_at, index, now):
         movement = (seen_runway or {}).get("movement") or (None if row["on_ground"] else "landing" if rate < -300 else "departure" if rate > 300 else None)
         row["board_flight"] = match(callsign, index, now, ac.get("r"), movement, row["on_ground"])
         row["runway_observation"] = runway_observation(lat, lon, *state, (row["board_flight"] or {}).get("operation")) if row["board_flight"] else seen_runway
+        row["next_departure"] = next_departure(ac.get("r"), index, now) if row["on_ground"] else None
         row["distance_nm"] = round(distance_nm(lat, lon), 1)
         row["fra_related"] = fra_related(row)
     rows.sort(key=lambda r: (r["board_flight"] is None, r["callsign"] or "~"))
@@ -283,6 +326,7 @@ def snapshot(data_dir, fetch, now=None, max_age=4, keep=30):
             rows = parse(json.loads(fetch(URL)), now, board_index(traffic), now)
             source["status"] = "available"
             events = record_events(rows, _events, now)
+            track_ground(rows, _ground, events, now)
         except (OSError, ValueError) as exc:
             if max_age and _cache["value"] is not None and time.monotonic() - _cache["at"] < keep:
                 return _cache["value"]
@@ -296,6 +340,7 @@ def snapshot(data_dir, fetch, now=None, max_age=4, keep=30):
                                  "Board match by registration, else by exact callsign = flight number; aircraft without either stay unmatched.",
                                  "runway_observation is read from the aircraft's ADS-B position and track at that moment; it is not an assignment and is missing whenever coverage is.",
                                  "runway_events only covers the time this server instance was polled (while someone had the view open); it is not a complete movement log.",
+                                 "ground_since is the landing seen by this server instance (ground_since_exact) or the first time it received the aircraft on the ground, which is then a minimum.",
                                  "fra_related: on the airport, at a runway, matched to the FRA board, or airborne within 25 NM below 8,000 ft."]}
         if source["status"] == "available":
             _cache.update(at=time.monotonic(), value=value)

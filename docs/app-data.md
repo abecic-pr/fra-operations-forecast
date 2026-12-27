@@ -351,3 +351,26 @@ Requested by Philipp: an operator will not click through every aircraft, so the 
 - **Affected departures:** from 45 minutes before the change can start, aircraft received on the ground with their predicted route to the centre runway in both directions. Before that, only the departures on the flight board, without routes: stand and assigned runway are not published.
 - **Checked / Not relevant** is kept in this browser only. The decision returns if the likely time moves by more than 2 hours.
 - **Needed for operational use:** assigned runway, stand and off-block time from Fraport, and handled decisions shared between users.
+
+## Update: take-off forecast for every flight and background clock (27 Dec 2026)
+
+The Ground strip ("Next take-offs") has one forecast per aircraft received on the ground, next take-off first, 90 min ahead. The bar holds 8 of 10 recorded cases, the line in it is the middle one. The label gives the middle time and the way to every possible runway.
+
+| Bar | Used when | Basis |
+|---|---|---|
+| filled | taxiing out | recorded times from the same spot to lift-off |
+| outlined | at the stand, or just landed with a published next departure | flight-board time plus the recorded way out; the route starts at the published gate |
+| outlined, wide | landed, no published departure | recorded turnarounds of that size that lasted longer than this one so far |
+| none, "take-off not known" | nothing of the above | no estimate is made |
+
+- File `fra_forecast/models/takeoff-v1.json`, built by `scripts/taxi_model.py takeoff` from 12 days (2,005 departures, 4,483 turnarounds) and scored on the 4 later days:
+  - From the first taxiing position (420 departures): median error 86 s, mean 121 s. The same time for every departure: 156 s and 176 s. The 80 % bar held 75 % of cases, so it is slightly too narrow.
+  - Turnaround from landing: median error 20 min for narrow-body (1,000 cases) and 63 min for wide-body (405). This is a usual duration, not a forecast for the flight.
+  - **Not tested:** flight-board time plus way out, because past board data is not stored.
+- The runway stays open wherever two are possible. The assigned runway, slots and clearances are not public.
+- `/api/taxi-routes` adds `phase_from_position`, `route_from`, `size`, `next_departure`, `directions.*.takeoff`, `turnaround`, `takeoff_model`. `/api/aircraft` adds `next_departure`, `ground_since`, `ground_since_exact`. `/api/traffic` flights add `gate`. Arrivals now also have `directions`.
+- A departing flight leaves the board early. An aircraft already on its way out was then shown as its next rotation (seen live: DLA5EV at runway 18 shown as "EN 284, 11:40"). The position now decides.
+- An unset callsign (`@@@@@@@@`) counts as missing.
+
+**Clock.** The console keeps polling in a background tab (every 20 to 30 s, browsers may slow it to once a minute) and stores the clocks in `localStorage`. The server instance keeps its own clock per aircraft and passes it on. A silence of up to 3 h at the same place (transponder off at the stand) belongs to the same stay.
+**Limit:** nobody polls while no console is open, and a Vercel instance forgets its memory when it ends. Tracking around the clock needs a scheduled collector and a database; neither exists yet. The adsb.lol map host refuses automated clients, so past tracks of the day are not read from there.

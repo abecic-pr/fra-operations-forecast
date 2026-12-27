@@ -6,7 +6,7 @@ import { frankfurtTime } from './data/departures';
 /** Live ADS-B positions from /api/aircraft (schema aircraft-0.1). Runways are what the aircraft's own track shows, never assignments. */
 export type BoardMatch = { id: string; number: string; operation: 'landing' | 'departure'; airport: string | null; at: string; matched_by?: 'registration' | 'callsign' };
 export type RunwaySeen = { runway: string; phase: 'takeoff_roll' | 'initial_climb' | 'final_approach' | 'landing_roll' | 'on_runway'; movement: 'landing' | 'departure' | null; basis: string };
-export type Aircraft = { hex: string; callsign: string | null; registration: string | null; aircraft_type: string | null; latitude: number; longitude: number; altitude_ft: number | null; on_ground: boolean; ground_speed_kt: number | null; track_deg: number | null; vertical_rate_fpm: number | null; observed_at: string; board_flight: BoardMatch | null; runway_observation?: RunwaySeen | null; distance_nm?: number; fra_related?: boolean };
+export type Aircraft = { hex: string; callsign: string | null; registration: string | null; aircraft_type: string | null; latitude: number; longitude: number; altitude_ft: number | null; on_ground: boolean; ground_speed_kt: number | null; track_deg: number | null; vertical_rate_fpm: number | null; observed_at: string; board_flight: BoardMatch | null; runway_observation?: RunwaySeen | null; distance_nm?: number; fra_related?: boolean; ground_since?: string; ground_since_exact?: boolean };
 export type RunwayEvent = { hex: string; kind: 'landing' | 'departure'; runway: string; phase: RunwaySeen['phase']; seen_at: string; callsign: string | null; registration: string | null; aircraft_type: string | null; flight: string | null; airport: string | null; board_at: string | null };
 /** Last runway seen for an aircraft in this session: kept after it leaves the runway area. */
 export type RunwayMemory = Map<string, RunwaySeen & { seenAt: string; flightId: string | null }>;
@@ -16,20 +16,22 @@ const COLOR = { landing: '#63d6ff', departure: '#ffb688', none: '#e9efe9' };
 const PLANE = 'M12 2l2 7 7 5v2l-7-2v5l2 2v1l-4-1-4 1v-1l2-2v-5l-7 2v-2l7-5z';
 const MAX_AGE = 90_000;
 
-export function useAircraft(enabled: boolean) {
+/** background: keeps polling while the tab is not in front. Browsers may slow that down to once a minute. */
+export function useAircraft(enabled: boolean, background = false) {
   const [data, setData] = useState<AircraftData | null>(null), [error, setError] = useState<string | null>(null);
   const runways = useRef<RunwayMemory>(new Map()), events = useRef<RunwayEvent[]>([]);
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
+    let last = Date.now();
     const load = () => fetch('/api/aircraft', { signal: controller.signal, cache: 'no-store' })
       .then(r => { if (!r.ok) throw new Error(`Aircraft positions unavailable (${r.status})`); return r.json(); })
       .then((value: AircraftData) => { if (value.schema_version !== 'aircraft-0.1') throw new Error('Unsupported aircraft data'); remember(runways.current, value); events.current = mergeEvents(events.current, value.runway_events ?? []); setData(value); setError(value.source.status === 'available' ? null : 'ADS-B source unavailable'); })
       .catch(reason => { if (reason.name !== 'AbortError') setError(String(reason.message ?? reason)); });
     void load();
-    const timer = window.setInterval(() => { if (!document.hidden) void load(); }, 5_000);
+    const timer = window.setInterval(() => { if (!document.hidden || (background && Date.now() - last >= 19_000)) { last = Date.now(); void load(); } }, 5_000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [enabled]);
+  }, [enabled, background]);
   return { data, error, runways: runways.current, events: events.current };
 }
 

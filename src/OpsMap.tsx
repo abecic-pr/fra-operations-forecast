@@ -82,8 +82,8 @@ export default function OpsMap({ kind, geometry, sample, aircraft, qnh, now, sel
       const a = latest.current.find(x => x.hex === r.hex);
       if (!a) continue;
       const { d, end } = toLine(a.latitude, a.longitude, r.route.path), line: [number, number][] = d < 150 ? [[a.latitude, a.longitude], ...r.route.path.slice(end)] : r.route.path;
-      L.polyline(line, { pane: 'routes', interactive: false, color: r.on ? '#5b9cf5' : TEXT, weight: r.on ? 4 : 3, opacity: r.on ? 1 : .75, dashArray: '0 7', lineCap: 'round' }).addTo(group);
-      if (r.on) { const span = document.createElement('span'); span.textContent = r.label; L.marker(line[line.length - 1], { interactive: false, keyboard: false, zIndexOffset: 2000, icon: L.divIcon({ className: `ops-goal${r.runway === '18' ? ' is-below' : r.runway === '07C' ? ' is-right' : ''}`, iconSize: [0, 0], html: span }) }).addTo(group); }
+      L.polyline(line, { pane: 'routes', interactive: false, color: r.on ? '#5b9cf5' : '#a9cbff', weight: r.on ? 4 : 3, opacity: 1, dashArray: '0 7', lineCap: 'round' }).addTo(group);
+      if (r.on) { const span = document.createElement('span'); span.textContent = r.label; L.marker(line[line.length - 1], { interactive: false, keyboard: false, zIndexOffset: 2000, icon: L.divIcon({ className: `ops-goal${r.runway === '07C' || map.latLngToContainerPoint(line[line.length - 1]).x < 220 ? ' is-right' : r.runway === '18' ? ' is-below' : ''}`, iconSize: [0, 0], html: span }) }).addTo(group); }
     }
     return () => { group.remove(); };
   }, [map, routeKey]);

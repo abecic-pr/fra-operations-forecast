@@ -4,6 +4,7 @@
   python3 scripts/taxi_model.py day      WORK 2026.12.09  one adsb.lol day archive (streams about 3.5 GB, keeps about 0.5 %)
   python3 scripts/taxi_model.py build    WORK DAY,DAY,…   writes the model file from these days
   python3 scripts/taxi_model.py evaluate WORK DAY         scores the model file on one unseen day
+  python3 scripts/taxi_model.py takeoff  WORK DAY,… DAY,…  take-off times and turnarounds: learned from the first days, scored on the others
   python3 scripts/taxi_model.py report   WORK DAY,DAY,…   merges the scores into the evaluation file
 
 Sources, both ODbL 1.0: adsb.lol globe_history (github.com/adsblol/globe_history_2026) and OpenStreetMap via Overture.
@@ -313,6 +314,80 @@ def evaluate(work, date):
     print(date, len(scores))
 
 
+def runway_times(p):
+    """[kind, time] of every landing and take-off seen in the air near a runway; works without reception on the ground."""
+    out = []
+    for i, q in enumerate(p):
+        if q[6] or q[3] > 2500 or not runway(q[2], q[1], q[5], 150, 2500):
+            continue
+        near = [z for z in p[max(0, i - 14):i + 15] if not z[6] and abs(z[0] - q[0]) < 60]
+        kind = "d" if near[-1][3] - near[0][3] > 300 else "a" if near[0][3] - near[-1][3] > 200 else None
+        if kind and (not out or out[-1][0] != kind or q[0] - out[-1][1] > 1200):
+            out.append([kind, q[0]])
+        elif kind == "a":
+            out[-1][1] = q[0]
+    return out
+
+
+def _takeoffs(args):
+    """Departures with a lift-off time (at most 45 s without a position around it) and [class, turnaround s | None] per landing."""
+    work, date = args
+    departures, stays = [], []
+    for t in json.loads((work / f"{date}.traces.json").read_text()):
+        times = runway_times(t["p"])
+        for (kind, at), after in zip(times, times[1:] + [(None, None)]):
+            if kind == "a":
+                stays.append((T.size_class(t["t"]), after[1] - at if after[0] == "d" else None))
+        for kind, name, _, body in movements(t["p"]):
+            if kind == "d" and name not in ("07R", "25L"):
+                air = next((i for i, q in enumerate(t["p"]) if q[0] > body[-1][0] and not q[6]), None)
+                if air and t["p"][air][0] - t["p"][air - 1][0] < 45:
+                    departures.append((name, t["p"][air][0], body))
+    return departures, stays
+
+
+def takeoff(work, days, unseen):
+    model = T.load()
+    with Pool(4) as pool:
+        train, test = (pool.map(_takeoffs, [(work, d) for d in part], chunksize=1) for part in (days, unseen))
+    known, stays = [m for d in train for m in d[0]], [s for d in train for s in d[1]]
+    first = lambda name: [at - body[0][0] for n, at, body in known if n in name]
+    value = {"version": "takeoff-v1", "days": len(days), "departures": len(known), "steps": T.STEPS,
+             "line_up_to_lift_off_s": {r: round(statistics.median(at - body[-1][0] for n, at, body in known if n == r)) for r in ("25C", "07C", "18")},
+             "first_signal_to_lift_off_s": {od: T.steps(first((od + "C", "18"))) for od in ("25", "07")},
+             "turnaround_s": {c: T.steps([s for k, s in stays if k == c and s]) for c in ("wide", "narrow", "business")},
+             "same_day_share": {c: round(statistics.fmean(s is not None for k, s in stays if k == c), 2) for c in ("wide", "narrow", "business")},
+             "turnarounds": {c: sum(k == c and s is not None for k, s in stays) for c in ("wide", "narrow", "business")}}
+
+    public = Path(__file__).resolve().parent.parent / "public" / "data" / "frankfurt-taxiways.json"
+    value["stands"] = {n: [round(v) for v in T.xy(lon, lat)] for n, lat, lon in json.loads(public.read_text())["stands"]}
+
+    def score(rows):   # rows: (steps, actual)
+        return {"n": len(rows), "median_error_s": round(statistics.median(abs(s[9] - a) for s, a in rows)), "mean_error_s": round(statistics.fmean(abs(s[9] - a) for s, a in rows)),
+                "inside_10_90": round(statistics.fmean(s[1] <= a <= s[17] for s, a in rows), 3), "median_width_s": round(statistics.median(s[17] - s[1] for s, a in rows))}
+    taxi, line_up, basis, constant = [], [], Counter(), []
+    for departures, _ in test:
+        for name, at, body in departures:
+            i = next((i for i, q in enumerate(body) if (q[4] or 0) >= 4 and q[5] is not None), None)
+            if i is None:
+                continue
+            q, od = body[i], name[:2]
+            if name == "18":   # direction from the parallel runway used closest in time
+                near = min((d for d in departures if d[0] != "18"), key=lambda d: abs(d[1] - at), default=None)
+                od = near[0][:2] if near else "25"
+            x, y = T.xy(q[2], q[1])
+            z = model.time_to_takeoff(x, y, q[5], od, value, model.excluded(x, y, q[5], od))
+            basis[z["basis"]] += 1
+            taxi.append((z["after_s"], at - q[0]))
+            constant.append((value["first_signal_to_lift_off_s"][od], at - q[0]))
+            if len(z["share"]) == 2:
+                line_up.append(z["share"].get(name, 0) >= .5)
+    value["evaluation"] = {"test_days": len(unseen), "from_first_taxiing": score(taxi), "same_for_every_departure": score(constant), "basis": dict(basis), "likelier_runway_right": [sum(line_up), len(line_up)],
+                           "turnaround_from_landing": {c: score([(value["turnaround_s"][c], s) for _, t in test for k, s in t if k == c and s]) for c in ("wide", "narrow", "business")}}
+    T.TAKEOFF_FILE.write_text(json.dumps(value, indent=1) + "\n")
+    print(json.dumps(value))
+
+
 def report(work, days):
     rows = [r for d in days for r in json.loads((work / f"{d}.scores.json").read_text())]
     routes, mean = [r for r in rows if "model" in r], lambda v: statistics.fmean(v)
@@ -335,4 +410,5 @@ if __name__ == "__main__":
     command, folder, *rest = sys.argv[1:]
     folder = Path(folder)
     {"network": lambda: network(folder), "day": lambda: day(folder, rest[0]), "build": lambda: build(folder, rest[0].split(",")),
-     "evaluate": lambda: evaluate(folder, rest[0]), "report": lambda: report(folder, rest[0].split(","))}[command]()
+     "evaluate": lambda: evaluate(folder, rest[0]), "report": lambda: report(folder, rest[0].split(",")),
+     "takeoff": lambda: takeoff(folder, rest[0].split(","), rest[1].split(","))}[command]()

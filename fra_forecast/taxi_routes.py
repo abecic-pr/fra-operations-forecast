@@ -16,6 +16,7 @@ import heapq
 import json
 import math
 from pathlib import Path
+import re
 import threading
 
 from .domain import UTC, iso
@@ -30,6 +31,9 @@ UNLIKE, SAME_AIRLINE = 1 / 12, 12 ** .5   # weight of the other aircraft size cl
 MIN_EXCLUDE, MAX_SHARE = 20, .04   # a runway is excluded below 4 % of at least 20 recorded departures
 HEAVY = {"A30", "A33", "A34", "A35", "A38", "B74", "B76", "B77", "B78", "MD1", "A3S", "IL9", "A12"}
 LANDED_FOR = timedelta(minutes=30)
+TAKEOFF_FILE = MODEL_FILE.with_name("takeoff-v1.json")
+STEPS = [k / 20 for k in range(1, 20)]   # the 5 %, 10 % … 95 % steps every span is given in
+BUSINESS = re.compile(r"C(25|5\d|65|68|7[05]|L[36]0)|LJ|GL(F|EX|5T|7T)|E(35L|5[05]P|545|55P)|F(2TH|900|A[5678])|H25|HDJT|PC(12|24)|PRM1|BE|GA(5|6|7|8)C|EA50|ASTR|G(150|280)")
 
 
 def xy(lon, lat):
@@ -38,6 +42,23 @@ def xy(lon, lat):
 
 def is_heavy(aircraft_type):
     return (aircraft_type or "")[:3] in HEAVY or aircraft_type == "A310"
+
+
+def size_class(aircraft_type):
+    """Turnarounds differ mostly by size: wide-body, business jet, every other aircraft."""
+    return "wide" if is_heavy(aircraft_type) else "business" if BUSINESS.match(aircraft_type or "") else "narrow"
+
+
+def steps(values, weights=None):
+    """The values at STEPS, optionally weighted."""
+    rows = sorted(zip(values, weights or [1] * len(values)))
+    total, out, s, k = sum(w for _, w in rows), [], 0, 0
+    for v, w in rows:
+        s += w
+        while k < len(STEPS) and s >= STEPS[k] * total - 1e-9:
+            out.append(round(v))
+            k += 1
+    return out
 
 
 def airline(callsign):
@@ -172,6 +193,24 @@ class Model:
         at = lambda f: rest[min(len(rest) - 1, int(f * len(rest)))]
         return (at(.5), at(.25), at(.75), len(rest)) if len(rest) >= 8 else None
 
+    def time_to_takeoff(self, x, y, track, direction, takeoff, excluded=None):
+        """{after_s: STEPS until lift-off, share: {runway: share of departures}, basis, n} over the runways in use.
+
+        Rests on recorded departures from the same spot, then from a wider area, else on all departures from the stand."""
+        runways = [r for r in (direction + "C", "18") if r != excluded]
+        for radius, basis in ((70, "same_spot"), (140, "same_area"), (260, "same_area")):
+            rest, own = defaultdict(list), Counter()
+            for m, (_, r) in self.near(x, y, track, None, "d", radius).items():
+                move = self.moves[m]
+                if move["rw"] in runways:
+                    rest[move["rw"]].append(r + takeoff["line_up_to_lift_off_s"][move["rw"]])
+                    own[move["rw"]] += (move["od"] == direction) * (self.weight[direction] if move["rw"] != "18" else 1)
+            if sum(map(len, rest.values())) >= 8 and sum(own.values()):
+                share = {r: own[r] / sum(own.values()) for r in runways if rest[r] and own[r]}
+                values = [(v, share[r] / len(rest[r])) for r in share for v in rest[r]]
+                return {"after_s": steps(*zip(*values)), "share": {r: round(s, 2) for r, s in share.items()}, "basis": basis, "n": len(values)}
+        return {"after_s": takeoff["first_signal_to_lift_off_s"][direction], "share": {}, "basis": "all_departures", "n": takeoff["departures"]}
+
     def route(self, x, y, track, runway, aircraft_type=None, callsign=None):
         """Node list of the most plausible route to the runway, or None away from the network."""
         score, a, b, _ = self.net.snap(x, y, track)
@@ -242,7 +281,7 @@ def simplify(points, tolerance):
 
 
 _lock = threading.Lock()
-_state = {"model": None, "evaluation": None}
+_state = {"model": None, "evaluation": None, "takeoff": None}
 _recent = {}   # hex → {at, x, y, phase, value}: a forecast stands until the aircraft has moved on
 
 
@@ -253,6 +292,31 @@ def load():
                 _state["model"] = Model(json.load(f))
             _state["evaluation"] = json.loads(EVALUATION_FILE.read_text())
     return _state["model"]
+
+
+def load_takeoff():
+    if _state["takeoff"] is None:
+        _state["takeoff"] = json.loads(TAKEOFF_FILE.read_text())
+    return _state["takeoff"]
+
+
+def gate_position(gate):
+    """(x, y) of the stand with the gate's name, else of the nearest number in the same row (at most 2 away), or None.
+    Z gates are the upper level of the A gates, so Z15 is the stand A15."""
+    found, stands = re.fullmatch(r"([A-Z])(\d+)", gate or ""), load_takeoff()["stands"]
+    if not found:
+        return None
+    number = int(found[2])
+    for row in ("Z", "A") if found[1] == "Z" else (found[1],):
+        for off in (0, 1, -1, 2, -2):
+            if f"{row}{number + off}" in stands:
+                return tuple(stands[f"{row}{number + off}"])
+    return None
+
+
+def on_taxiway(model, x, y):
+    """Standing on a taxiway and not at a stand, as when holding short of the runway."""
+    return model.net.snap(x, y)[3] < 25 and min(math.hypot(x - a, y - b) for a, b in load_takeoff()["stands"].values()) > 80
 
 
 def _seen(value):
@@ -268,9 +332,11 @@ def landed_recently(row, events, now):
 
 def forecast(model, row, landed=False, before=None):
     """Forecast for one aircraft-0.1 row on the ground: {phase, directions}, or None on a take-off or landing roll."""
-    speed = row["ground_speed_kt"] or 0
-    if row.get("runway_observation") and speed >= 30:
-        return None
+    speed, seen = row["ground_speed_kt"] or 0, row.get("runway_observation") or {}
+    if seen and speed >= 30:
+        if seen.get("movement") != "landing":
+            return None
+        landed = True
     x, y = xy(row["longitude"], row["latitude"])
     track = row["track_deg"] if speed >= 2 else None
     # The board can already show the next departure of an aircraft that is still taxiing in. Where practically no
@@ -285,21 +351,32 @@ def forecast(model, row, landed=False, before=None):
         phase = "arrival"
     else:
         phase = "departure" if operation == "departure" else before or "unknown"
-    routes, directions = {}, {}
-    if phase == "departure" and model.net.snap(x, y)[3] < 120:
-        for od in ("25", "07"):
-            out = model.excluded(x, y, track, od)
-            directions[od] = {"excluded": out, "runways": []}
-            for runway in ("18", od + "C"):
-                if runway == out:
-                    continue
-                if runway not in routes:
-                    nodes = model.route(x, y, track, runway, row.get("aircraft_type"), row.get("callsign"))
-                    t = model.time_to_line_up(x, y, track, runway)
-                    routes[runway] = nodes and len(nodes) > 1 and {**model.describe(nodes), "line_up_s": t and {"median": t[0], "from": t[1], "to": t[2], "n": t[3]}}
-                if routes[runway]:
-                    directions[od]["runways"].append(runway)
-    return {"phase": phase, "directions": directions, "routes": {k: v for k, v in routes.items() if v}}
+    # On its way out by position alone: a departure the board lists for much later is then the aircraft's next rotation.
+    by_position = phase == "departure" and share is not None and share >= .9 and (track is not None or on_taxiway(model, x, y))
+    # An arrival leaves again from the gate of its next departure, once the board names one.
+    start, at = "position", (x, y, track)
+    if phase == "arrival":
+        start = gate_position((row.get("next_departure") or {}).get("gate"))
+        at = start and (*start, None)
+        start = "gate" if start else None
+    routes, directions, takeoff = {}, {}, load_takeoff()
+    for od in ("25", "07"):
+        out = model.excluded(*at, od) if at else None
+        directions[od] = {"excluded": out, "runways": [],
+                          "takeoff": model.time_to_takeoff(*at, od, takeoff, out) if at else {"after_s": takeoff["first_signal_to_lift_off_s"][od], "share": {}, "basis": "all_departures", "n": takeoff["departures"]}}
+        if not at or model.net.snap(*at[:2])[3] >= 120:
+            continue
+        for runway in ("18", od + "C"):
+            if runway == out:
+                continue
+            if runway not in routes:
+                nodes = model.route(*at, runway, row.get("aircraft_type"), row.get("callsign"))
+                t = model.time_to_line_up(*at, runway)
+                routes[runway] = nodes and len(nodes) > 1 and {**model.describe(nodes), "line_up_s": t and {"median": t[0], "from": t[1], "to": t[2], "n": t[3]}}
+            if routes[runway]:
+                directions[od]["runways"].append(runway)
+    return {"phase": phase, "phase_from_position": by_position, "route_from": start, "size": size_class(row.get("aircraft_type")), "next_departure": row.get("next_departure"),
+            "directions": directions, "routes": {k: v for k, v in routes.items() if v}}
 
 
 def snapshot(aircraft_snapshot, now=None):
@@ -313,20 +390,23 @@ def snapshot(aircraft_snapshot, now=None):
             x, y = xy(row["longitude"], row["latitude"])
             old, observed = _recent.get(row["hex"]), _seen(row["observed_at"])
             landed = landed_recently(row, events, now)
-            fits = old and abs((observed - old["at"]).total_seconds()) < 60 and math.hypot(x - old["x"], y - old["y"]) < 80 and old["landed"] == landed
+            fits = old and abs((observed - old["at"]).total_seconds()) < 60 and math.hypot(x - old["x"], y - old["y"]) < 80 and old["landed"] == landed and old["next"] == row.get("next_departure")
             if not fits:
                 known = old["value"]["phase"] if old and old["value"] and observed - old["at"] < timedelta(minutes=15) else None
-                old = _recent[row["hex"]] = {"at": observed, "x": x, "y": y, "landed": landed, "value": forecast(model, row, landed, known)}
+                old = _recent[row["hex"]] = {"at": observed, "x": x, "y": y, "landed": landed, "next": row.get("next_departure"), "value": forecast(model, row, landed, known)}
             if old["value"]:
                 rows.append({"hex": row["hex"], "observed_at": iso(old["at"]), **old["value"]})
         for key in [k for k, v in _recent.items() if now - v["at"] > timedelta(minutes=30)]:
             del _recent[key]
-    e = _state["evaluation"]
+    e, takeoff = _state["evaluation"], load_takeoff()
     return {"schema_version": "taxi-routes-0.1", "generated_at": iso(now), "aircraft_generated_at": aircraft_snapshot["generated_at"],
             "source_status": aircraft_snapshot["source"]["status"], "aircraft": rows,
             "model": {"version": model.meta["version"], "trained_days": model.meta["days"], "evaluation": e["summary"]},
+            "turnaround": {"after_landing_s": takeoff["turnaround_s"], "same_day_share": takeoff["same_day_share"]},
+            "takeoff_model": {"version": takeoff["version"], "evaluation": takeoff["evaluation"]},
             "limitations": ["The assigned runway is not published: every possible runway is listed, and none is a prediction of the assignment.",
-                            "Arrivals have no route because their stand is not published.",
+                            "The route of an arrival starts at the gate the board lists for its next departure; without one it has no route.",
+                            "Take-off times are typical times from recorded movements, not slots or clearances. Turnaround times say nothing about this particular flight.",
                             "Line-up times are the middle half of recorded taxi times from the same spot, not a schedule.",
                             "ADS-B reception on the ground has gaps; a forecast rests on the last received position.",
                             "Not for navigation or taxi clearance."]}

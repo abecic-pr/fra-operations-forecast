@@ -1,11 +1,11 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 import tempfile
 import unittest
 from pathlib import Path
 
 from fra_forecast import aircraft
-from fra_forecast.domain import UTC
+from fra_forecast.domain import UTC, iso
 
 NOW = datetime(2026, 12, 11, 20, 0, tzinfo=UTC)
 TRAFFIC = {"generated_at": "2026-12-11T19:55:00Z", "flights": [
@@ -109,6 +109,29 @@ class RunwayEventTests(unittest.TestCase):
         # Three hours later both have dropped out.
         log = aircraft.record_events([], events, datetime(2026, 12, 14, 12, 5, tzinfo=UTC))
         self.assertEqual(log, [])
+
+    def test_ground_clock_survives_silence_at_the_stand_but_not_a_flight(self):
+        ground, start = {}, datetime(2026, 12, 26, 10, tzinfo=UTC)
+        def seen(minutes, lat=50.04, on_ground=True, events=()):
+            now = start + timedelta(minutes=minutes)
+            r = {"hex": "a", "latitude": lat, "longitude": 8.56, "on_ground": on_ground, "observed_at": iso(now)}
+            aircraft.track_ground([r], ground, list(events), now)
+            return r.get("ground_since"), r.get("ground_since_exact")
+        landing = [{"hex": "a", "kind": "landing", "seen_at": iso(start)}]
+        self.assertEqual(seen(2, events=landing), (iso(start), True))
+        self.assertEqual(seen(100), (iso(start), True))                       # transponder off at the stand
+        self.assertEqual(seen(160, lat=50.05), (iso(start + timedelta(minutes=160)), False))  # elsewhere after an hour: a new, minimum clock
+        seen(170, on_ground=False)
+        self.assertEqual(ground, {})
+
+    def test_unset_callsign_is_missing_and_next_departure_comes_from_the_board(self):
+        now = datetime(2026, 12, 26, 10, tzinfo=UTC)
+        flight = lambda i, op, hours: {"id": i, "number": i, "operation": op, "airport": "X", "registration": "DAIEF", "gate": "A60", "scheduled_at": iso(now + timedelta(hours=hours))}
+        index = aircraft.board_index({"flights": [flight("in", "landing", -.2), flight("late", "departure", 9), flight("next", "departure", 2), flight("gone", "departure", -3)]})
+        payload = {"now": now.timestamp() * 1000, "ac": [{"hex": "p", "flight": "@@@@@@@@", "r": "D-AIEF", "lat": 50.03, "lon": 8.57, "alt_baro": "ground", "seen_pos": 1}]}
+        r = aircraft.parse(payload, now, index, now)[0]
+        self.assertIsNone(r["callsign"])
+        self.assertEqual((r["next_departure"]["id"], r["next_departure"]["gate"]), ("next", "A60"))
 
     def test_fra_related(self):
         base = {"on_ground": False, "board_flight": None, "runway_observation": None}
