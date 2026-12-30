@@ -400,3 +400,4 @@ Requested by Philipp: more than the 24 hours shown so far, and a more readable p
 - **Chances** move towards 50 % when the runs lie apart. Values below 5 % read "under 5 %".
 - **Accuracy** at the foot of the chart: share of hours with the right direction in the test, for day 1 and day 4. Method and test: `docs/direction-outlook.md`.
 - **"Chance of 07" (or 25), hour by hour:** the curve behind the one number in each day's block, amber from 30 %. No curve during the night closure.
+- **Compared with the run before:** `outlook.previous` has its `run` and `shift` (`from`, `chance_07`, `previous_chance_07`; `null` if no hour moved unusually), each hour has `previous_chance_07` (`null` in the last 6 hours, which the older run does not cover). `outlook.previous` is `null` if that run or its ensemble is missing; `sources.outlook_previous` then names the error. The older run is read from the archive, so no storage of our own is needed.

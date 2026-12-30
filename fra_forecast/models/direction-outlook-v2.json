@@ -162,6 +162,32 @@
     "spread": 2.67,
     "rmse": 3.57
    }
+  ],
+  "run_to_run": [
+   {
+    "day": 1,
+    "hours": 458,
+    "mean": 0.056,
+    "nine_of_ten_within": 0.142
+   },
+   {
+    "day": 2,
+    "hours": 402,
+    "mean": 0.056,
+    "nine_of_ten_within": 0.131
+   },
+   {
+    "day": 3,
+    "hours": 363,
+    "mean": 0.066,
+    "nine_of_ten_within": 0.177
+   },
+   {
+    "day": 4,
+    "hours": 260,
+    "mean": 0.119,
+    "nine_of_ten_within": 0.257
+   }
   ]
  },
  "sources": [

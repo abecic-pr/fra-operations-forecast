@@ -26,6 +26,7 @@ CELL = 560, 754  # 50.00 N, 8.50 E in the 0.25 degree grid
 ENSEMBLE = "data_run/ecmwf_ifs_europe_ensemble/"  # hourly, 9 km, 51 runs; 00 and 06 UTC only
 ENSEMBLE_GRID, ENSEMBLE_CELL = (1, 157257, 51), 67435  # O1280 grid, rows from north to south: 50.02 N, 8.64 E, 5 km from the airport
 KT, HORIZON_H, KEEP_S, KEEP_ENSEMBLE_S = 1.943844, 96, 14 * HOUR, 26 * HOUR
+RUN_EVERY_S = 6 * HOUR
 
 
 @lru_cache(maxsize=2)
@@ -83,6 +84,22 @@ def fetch(known=None):
         return read_run(f"{ECMWF}{run[:4]}/{run[5:7]}/{run[8:10]}/{run[11:13]}{run[14:16]}Z/")
     except (ImportError, RuntimeError) as exc:  # omfiles missing, or its own reading error
         raise ValueError(f"ECMWF run not readable: {exc}") from exc
+
+
+def _folder(base, t):
+    run = iso(t)
+    return f"{base}{run[:4]}/{run[5:7]}/{run[8:10]}/{run[11:13]}{run[14:16]}Z/"
+
+
+def fetch_previous(run, known=None):
+    """The run before `run` with the ensemble that was the newest then: {run, single, ensemble}. Read from the archive, as a new server has no memory."""
+    t = _unix(run["run"]) - RUN_EVERY_S
+    if known and known["run"] == iso(t):
+        return known
+    try:  # ensemble runs exist for 00 and 06 UTC
+        return {"run": iso(t), "single": read_run(_folder(ECMWF, t)), "ensemble": read_ensemble(_folder(ENSEMBLE, min(t, t // (24 * HOUR) * 24 * HOUR + RUN_EVERY_S)))}
+    except (ImportError, RuntimeError) as exc:
+        raise ValueError(f"previous ECMWF run not readable: {exc}") from exc
 
 
 def read_ensemble(path):
@@ -176,3 +193,23 @@ def build(run, direction, now, ensemble=None):
                     "tailwind_25_kt": round(middle, 1), "range_80_kt": [low80, high80], "range_50_kt": [low50, high50], "lead_day": min(4, int(lead // 24) + 1)})
     return {"run": run["run"], "published_at": run["published"], "ensemble_run": ensemble["run"] if with_spread else None, "model": model["version"], "horizon_hours": HORIZON_H,
             "hours": out, "tested": model["evaluation"]["by_day"]} if out else None
+
+
+def compare(outlook, previous, direction, now):
+    """Adds the chance of the run before to every hour, and as `shift` the hour that moved most beyond what runs usually differ by."""
+    outlook["previous"] = None
+    if not previous or _unix(outlook["run"]) - _unix(previous["run"]) != RUN_EVERY_S:
+        return outlook
+    old = build(previous["single"], direction, now, previous["ensemble"])  # same direction in use: only the weather moves the chance
+    if not old or old["model"] != outlook["model"] or not outlook["ensemble_run"]:
+        return outlook
+    before, usual, best = {h["from"]: h["chance_07"] for h in old["hours"]}, {d["day"]: d["nine_of_ten_within"] for d in load()["evaluation"]["run_to_run"]}, None
+    for h in outlook["hours"]:
+        h["previous_chance_07"] = before.get(h["from"])
+        if h["chance_07"] is None or h["previous_chance_07"] is None:
+            continue
+        moved = abs(h["chance_07"] - h["previous_chance_07"]) / usual[h["lead_day"]]
+        if moved > 1 and (best is None or moved > best[0]):
+            best = moved, {"from": h["from"], "chance_07": h["chance_07"], "previous_chance_07": h["previous_chance_07"]}
+    outlook["previous"] = {"run": old["run"], "shift": best and best[1]}
+    return outlook

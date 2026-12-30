@@ -82,6 +82,25 @@ class Outlook(unittest.TestCase):
         later = O.build(run, "25", NOW, ensemble(4, 70, lambda d: 1 + 3 * d))["hours"]
         self.assertGreater(width(later[-1]), width(later[0]) + 2)
 
+    def test_the_run_before_is_compared_and_only_an_unusual_shift_is_named(self):
+        new, calm = ecmwf(4, 70), lambda d: 1
+        earlier = {**ecmwf(4, 250, NOW - 1800), "run": D.iso(D._unix(new["run"]) - O.RUN_EVERY_S)}
+        out = lambda: O.build(new, "25", NOW, ensemble(4, 70, calm))
+        west = O.compare(out(), {"run": earlier["run"], "single": earlier, "ensemble": ensemble(4, 250, calm)}, "25", NOW)
+        shift = west["previous"]["shift"]
+        self.assertTrue(shift["chance_07"] > .5 > shift["previous_chance_07"] and west["previous"]["run"] == earlier["run"])
+        self.assertTrue(all((h["previous_chance_07"] is None) == (h["chance_07"] is None) for h in west["hours"]))
+        same = O.compare(out(), {"run": earlier["run"], "single": {**new, "run": earlier["run"]}, "ensemble": ensemble(4, 70, calm)}, "25", NOW)
+        self.assertEqual((same["previous"]["run"], same["previous"]["shift"]), (earlier["run"], None))
+        self.assertIsNone(O.compare(out(), {"run": new["run"], "single": new, "ensemble": ensemble(4, 70, calm)}, "25", NOW)["previous"])  # not the run right before
+        self.assertIsNone(O.compare(O.build(new, "25", NOW), {"run": earlier["run"], "single": earlier, "ensemble": ensemble(4, 250, calm)}, "25", NOW)["previous"])
+
+    def test_the_ensemble_of_the_run_before_is_the_newest_of_its_day(self):
+        for hour, single, runs in ((0, "2026-12-29T18", "2026/12/29/0600Z/"), (6, "2026-12-30T00", "2026/12/30/0000Z/"), (12, "2026-12-30T06", "2026/12/30/0600Z/"), (18, "2026-12-30T12", "2026/12/30/0600Z/")):
+            with patch.object(O, "read_run") as read, patch.object(O, "read_ensemble") as apart:
+                self.assertTrue(O.fetch_previous({"run": f"2026-12-30T{hour:02}:00:00Z"})["run"].startswith(single))
+                self.assertTrue(read.call_args[0][0].endswith(f"{single[8:10]}/{single[11:13]}00Z/") and apart.call_args[0][0].endswith(runs))
+
     def test_an_ensemble_with_gaps_leaves_the_whole_chart_to_the_earlier_model(self):
         run, short = ecmwf(4, 70), ensemble(4, 70, lambda d: 1)
         short["hours"] = {t: v for t, v in short["hours"].items() if t < NOW + 48 * 3600}
@@ -128,7 +147,7 @@ class Snapshot(unittest.TestCase):
     OPS = {"reported": {"operating_direction": "25", "since": "2026-12-21T05:00:00Z"}, "observed": {"direction": "25"}}
 
     def setUp(self):
-        for store, key, empty in ((D._wind, "series", None), (D._ensemble, "members", None), (D._station, "rows", []), (D._outlook, "run", None), (D._spread, "run", None)):
+        for store, key, empty in ((D._wind, "series", None), (D._ensemble, "members", None), (D._station, "rows", []), (D._outlook, "run", None), (D._spread, "run", None), (D._before, "run", None)):
             store.update({"at": None, "tried": None, "error": None, key: empty})
         offline = patch("fra_forecast.direction_outlook.fetch", side_effect=OSError("outlook offline"))
         self.outlook = offline.start()
@@ -136,6 +155,9 @@ class Snapshot(unittest.TestCase):
         apart = patch("fra_forecast.direction_outlook.fetch_ensemble", side_effect=OSError("ensemble offline"))
         self.apart = apart.start()
         self.addCleanup(apart.stop)
+        before = patch("fra_forecast.direction_outlook.fetch_previous", side_effect=OSError("archive offline"))
+        before.start()
+        self.addCleanup(before.stop)
 
     def client(self, speed=8, wind_from=70, fail=False, lat=D.GRID_POINT[0], ensemble=None):
         class Fake:

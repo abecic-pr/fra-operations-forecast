@@ -13,6 +13,7 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
 import glob
 import json
+import math
 import os
 from pathlib import Path
 import sys
@@ -142,6 +143,14 @@ def spread(work):
          "shipped_model_december": [{"day": d + 1, **score(december & (days == d), a["chance"]), "right_without_ensemble": score(december & (days == d), v1)["right"], "brier_without_ensemble": score(december & (days == d), v1)["brier"]} for d in range(4)],
          "claimed_against_wrong": [miss(crossed, use, lo, hi) for lo, hi in ((0, .05), (.05, .15), (.15, .3), (.3, .501))],
          "wind_error_by_spread_kt": [{"spread": round(float(M[m, 2].mean()), 2), "rmse": round(float((seen - np.polyval(a["line"], M[:, 0]))[m].std()), 2)} for lo, hi in zip(np.quantile(M[use, 2], [0, .2, .4, .6, .8]), np.quantile(M[use, 2], [.2, .4, .6, .8, 1])) for m in [use & (M[:, 2] >= lo) & (M[:, 2] <= hi)]]}
+    # how far the next run moves the chance of the same hour: December, direction in use held at 25, hours between 5 and 95 %
+    of, moved = {}, []
+    judge = {"coefficients": a["coefficients"]}
+    for p in sorted(p for p in mixed if p >= split):
+        of[p] = {t: 1 / (1 + math.exp(-max(-60, min(60, O.judge(judge, *mixed[p][t], (t - p) / 3600, "25"))))) for t in mixed[p] if D.operating(t) and 0 <= t - p < O.HORIZON_H * 3600}
+    for p, q in zip(sorted(of), sorted(of)[1:]):
+        moved += [((t - q) // 86400, abs(of[q][t] - of[p][t])) for t in of[q] if q - p < 9 * 3600 and t in of[p] and .05 <= of[p][t] <= .95]
+    e["run_to_run"] = [{"day": d + 1, "hours": len(m), "mean": round(float(np.mean(m)), 3), "nine_of_ten_within": round(float(np.quantile(m, .9)), 3)} for d in range(4) for m in [[v for k, v in moved if k == d]]]
     O.MODEL.write_text(json.dumps({"version": "direction-outlook-v2", "calibration": a["line"].round(4).tolist(), "error_kt": a["error"].round(4).tolist(), "error_quantiles": a["q"].round(4).tolist(),
                                    "features": ["intercept", "wind", "wind, 6 h", "direction at issue, fading", "softening by spread"], "coefficients": a["coefficients"].round(5).tolist(),
                                    "trained_on": {"runs": len(set(A[november, 0])), "hours": int(november.sum()), "from": "2026-10-31", "to": "2026-11-30"}, "evaluation": e,
