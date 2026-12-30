@@ -172,7 +172,7 @@
 .ops-meteo-plot>svg{left:0;width:100%;height:96px}
 .ops-meteo-span{top:90px;height:140px;background:#f0a8481f}
 .ops-meteo-grid{left:0;right:0;border-top:1px solid #2a2f36}.ops-meteo-grid.is-zero{border-color:#59616c}
-.ops-meteo-grid i{position:absolute;right:100%;top:-9px;padding-right:8px}
+.ops-meteo-grid i{white-space:nowrap;position:absolute;right:100%;top:-9px;padding-right:8px}
 .ops-meteo-tip{left:0;right:0;border-top:1px dashed #c3c9d1}
 .ops-meteo-base{left:0;right:0;top:230px;border-top:1px solid #59616c}
 .ops-meteo-few{top:208px}
@@ -187,10 +187,17 @@
 .ops-meteo-od{top:236px;height:18px;box-sizing:border-box;padding:0 6px;line-height:18px;overflow:hidden;white-space:nowrap}
 .ops-meteo-od.is-used{background:#343b45}.ops-meteo-od.is-expected{background:#1f242a;box-shadow:inset 0 0 0 1px #59616c}.ops-meteo-od.is-change{background:#f0a84840;box-shadow:inset 0 0 0 1px #f0a848}
 .ops-meteo-now{top:90px;height:166px;border-left:2px solid #5b9cf5}
-.ops-outlook-hour{top:0}.ops-outlook-hour.is-night{background:linear-gradient(#1c2025,#1c2025) 0 30px no-repeat}
-.ops-outlook-hour.is-day{box-shadow:inset 1px 0 #3a414a}
+.ops-outlook-hour{top:0}.ops-outlook-hour.is-day{box-shadow:inset 1px 0 #3a414a}
 .ops-outlook-hour em{position:absolute;left:0;top:6px;padding-left:4px;font-style:normal;color:#a3abb6;white-space:nowrap}
-.ops-outlook-hour u{position:absolute;left:0;right:1px;top:30px;background:#4a525d}
-.ops-outlook-hour s{position:absolute;left:0;right:0;bottom:0;background:#8b6634}.ops-outlook-hour s.is-likely{background:#f0a848}
-.ops-outlook-half{left:0;right:0;border-top:1px dashed #a3abb680}.ops-outlook-half i{position:absolute;right:100%;top:-9px;padding-right:8px;white-space:nowrap}
+.ops-outlook-block{top:30px;height:44px;box-sizing:border-box;border-right:2px solid #15181c;padding:0 8px;display:flex;flex-direction:column;justify-content:center;overflow:hidden;white-space:nowrap;background:#343b45;container-type:inline-size}
+.ops-outlook-block b{font-size:14px;line-height:18px;font-weight:600}.ops-outlook-block i{font-style:normal;color:#c3c9d1}
+.ops-outlook-block.is-open{background:#6b5230}
+.ops-outlook-block.is-other{background:#f0a848;color:#15181c}.ops-outlook-block.is-other i{color:#15181c}
+.ops-outlook-block.is-night{background:#15181c;padding:0;text-align:center;z-index:1;pointer-events:none}.ops-outlook-block.is-night i{color:#a3abb6}
+@container (max-width:94px){.ops-outlook-block:not(.is-night) i{display:none}}
+@container (max-width:64px){.ops-outlook-block b span{display:none}}
+@container (max-width:32px){.ops-outlook-block:not(.is-night) b{display:none}}
+@container (max-width:28px){.ops-outlook-block.is-night i{display:none}}
+.ops-outlook-dot{width:8px;height:8px;margin:-4px;border-radius:50%;background:#eef0f3}
+.ops-outlook-peak{transform:translateX(-50%);white-space:nowrap;background:#15181ccc;padding:0 4px}.ops-outlook-peak.is-left{transform:translateX(-100%)}.ops-outlook-peak.is-right{transform:none}
 @media (max-width:1320px){.ops-outlook-hour em.is-minor{display:none}.ops-meteo-hour.is-odd b,.ops-meteo-hour.is-odd svg{display:none}}
