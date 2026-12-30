@@ -147,7 +147,10 @@
 .ops button.ops-card:hover{background:#20252b}
 .ops-card+.ops-title,.ops-empty+.ops-title{border-top:1px solid #2a2f36;margin-top:12px}
 .ops-card.is-note{margin-top:16px}
-.ops-case{display:grid;grid-template-rows:auto 262px minmax(0,1fr);min-height:0;min-width:0}
+.ops-case{display:grid;grid-template-rows:auto auto auto minmax(0,1fr);min-height:0;min-width:0}
+.ops-chart-title{border-top:1px solid #2a2f36;padding:7px 24px!important;align-items:center}
+.ops-chart-title .ops-views button{padding:4px 12px}
+.ops-meteo{height:262px}
 .ops-verdict{display:flex;justify-content:space-between;gap:24px;padding:16px 24px 14px}
 .ops-verdict h1{margin:0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:0;color:inherit}
 .ops-verdict p{margin:6px 0 0;font-size:14px;line-height:1.45;max-width:760px}
@@ -162,7 +165,7 @@
 .ops-dep span{text-align:right}.ops-dep.ops-cols span:nth-child(-n+2){text-align:left}
 .ops-plan{display:grid;grid-template-columns:48px 84px minmax(0,1fr) 56px;gap:8px;align-items:center;min-height:30px;padding:0 24px;border-top:1px solid #2a2f36}
 .ops-affected .ops-empty{padding:4px 24px 10px}
-.ops-meteo{display:grid;grid-template-columns:184px minmax(0,1fr);padding:0 24px;border-top:1px solid #2a2f36;min-height:0}
+.ops-meteo{display:grid;grid-template-columns:184px minmax(0,1fr);padding:0 24px;min-height:0}
 .ops-meteo-labels{position:relative;font-size:12px;line-height:16px}.ops-meteo-labels>*{position:absolute;left:0;white-space:nowrap}
 .ops-meteo-plot{position:relative;font-size:12px;line-height:16px}
 .ops-meteo-plot>span,.ops-meteo-plot>svg,.ops-meteo-few{position:absolute}
@@ -184,4 +187,10 @@
 .ops-meteo-od{top:236px;height:18px;box-sizing:border-box;padding:0 6px;line-height:18px;overflow:hidden;white-space:nowrap}
 .ops-meteo-od.is-used{background:#343b45}.ops-meteo-od.is-expected{background:#1f242a;box-shadow:inset 0 0 0 1px #59616c}.ops-meteo-od.is-change{background:#f0a84840;box-shadow:inset 0 0 0 1px #f0a848}
 .ops-meteo-now{top:90px;height:166px;border-left:2px solid #5b9cf5}
-@media (max-width:1320px){.ops-meteo-hour.is-odd b,.ops-meteo-hour.is-odd svg{display:none}}
+.ops-outlook-hour{top:0}.ops-outlook-hour.is-night{background:linear-gradient(#1c2025,#1c2025) 0 30px no-repeat}
+.ops-outlook-hour.is-day{box-shadow:inset 1px 0 #3a414a}
+.ops-outlook-hour em{position:absolute;left:0;top:6px;padding-left:4px;font-style:normal;color:#a3abb6;white-space:nowrap}
+.ops-outlook-hour u{position:absolute;left:0;right:1px;top:30px;background:#4a525d}
+.ops-outlook-hour s{position:absolute;left:0;right:0;bottom:0;background:#8b6634}.ops-outlook-hour s.is-likely{background:#f0a848}
+.ops-outlook-half{left:0;right:0;border-top:1px dashed #a3abb680}.ops-outlook-half i{position:absolute;right:100%;top:-9px;padding-right:8px;white-space:nowrap}
+@media (max-width:1320px){.ops-outlook-hour em.is-minor{display:none}.ops-meteo-hour.is-odd b,.ops-meteo-hour.is-odd svg{display:none}}

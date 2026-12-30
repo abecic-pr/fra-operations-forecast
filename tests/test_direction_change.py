@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
 import json
+import math
 import unittest
 from unittest.mock import patch
 
-from fra_forecast import direction_change as D
+from fra_forecast import direction_change as D, direction_outlook as O
 
 NOW = datetime(2026, 12, 22, 8, 10, tzinfo=timezone.utc).timestamp()
 MODEL = {**D.load(), "error_paths_kt": [[0.0] * 40]}
@@ -54,12 +55,60 @@ class DirectionChange(unittest.TestCase):
         self.assertIsNone(run(steady(4, 70), None))
 
 
+def ecmwf(speed_kt, wind_from, published=NOW - 1800):
+    """A run with steady wind, 3-hourly over 6 days, in m/s components."""
+    start = published // 10800 * 10800 - 6 * 3600
+    angle, ms = math.radians(wind_from), speed_kt / O.KT
+    n = 49
+    return {"run": D.iso(start), "published": D.iso(published), "times": [D.iso(start + 10800 * k) for k in range(n)], "u": [-ms * math.sin(angle)] * n, "v": [-ms * math.cos(angle)] * n}
+
+
+class Outlook(unittest.TestCase):
+    def test_wind_components_give_the_tailwind_on_25(self):
+        for wind_from, kt in ((70, 10), (250, -10), (160, 0)):
+            self.assertTrue(all(abs(v - kt) < 1e-6 for v in O.hourly(ecmwf(10, wind_from)).values()))
+
+    def test_covers_four_days_from_the_current_hour_and_leaves_the_night_empty(self):
+        hours = O.build(ecmwf(8, 70), "25", NOW)["hours"]
+        starts = [D._unix(h["from"]) for h in hours]
+        self.assertEqual(starts, [starts[0] + 3600 * k for k in range(len(starts))])
+        self.assertTrue(starts[0] <= NOW < starts[0] + 3600 and starts[-1] < NOW - 1800 + 96 * 3600 and len(hours) >= 95)
+        self.assertTrue(all((h["chance_07"] is None) != h["operating"] for h in hours))
+        self.assertEqual({h["lead_day"] for h in hours}, {1, 2, 3, 4})
+
+    def test_wind_decides_and_the_range_grows_with_lead_time(self):
+        east, west = (O.build(ecmwf(10, d), "25", NOW)["hours"] for d in (70, 250))
+        self.assertTrue(all(h["chance_07"] > .9 for h in east[30:] if h["operating"]) and all(h["chance_07"] < .1 for h in west if h["operating"]))
+        for h in east:
+            self.assertTrue(h["range_80_kt"][0] < h["range_50_kt"][0] < h["tailwind_25_kt"] < h["range_50_kt"][1] < h["range_80_kt"][1])
+        width = [h["range_80_kt"][1] - h["range_80_kt"][0] for h in east]
+        self.assertGreater(width[-1], width[0] + .5)
+
+    def test_direction_in_use_counts_less_with_every_day(self):
+        a, b = (O.build(ecmwf(1, 70), d, NOW)["hours"] for d in ("07", "25"))
+        gap = [x["chance_07"] - y["chance_07"] for x, y in zip(a, b) if x["operating"]]
+        self.assertGreater(gap[0], .1)
+        self.assertLess(gap[-1], .05)
+
+    def test_same_run_is_not_read_twice_and_an_unreadable_one_is_an_error(self):
+        known = ecmwf(5, 70)
+        with patch.object(O, "_json", return_value={"reference_time": known["run"]}), patch.object(O, "read_run") as read:
+            self.assertIs(O.fetch(known), known)
+            read.assert_not_called()
+            read.side_effect = RuntimeError("Decoder error")
+            with self.assertRaises(ValueError):
+                O.fetch(None)
+
+
 class Snapshot(unittest.TestCase):
     OPS = {"reported": {"operating_direction": "25", "since": "2026-12-21T05:00:00Z"}, "observed": {"direction": "25"}}
 
     def setUp(self):
-        for store, key, empty in ((D._wind, "series", None), (D._ensemble, "members", None), (D._station, "rows", [])):
+        for store, key, empty in ((D._wind, "series", None), (D._ensemble, "members", None), (D._station, "rows", []), (D._outlook, "run", None)):
             store.update({"at": None, "tried": None, "error": None, key: empty})
+        offline = patch("fra_forecast.direction_outlook.fetch", side_effect=OSError("outlook offline"))
+        self.outlook = offline.start()
+        self.addCleanup(offline.stop)
 
     def client(self, speed=8, wind_from=70, fail=False, lat=D.GRID_POINT[0], ensemble=None):
         class Fake:
@@ -117,6 +166,20 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(out["change"]["probability"], without["change"]["probability"])
         hour = next(h for h in out["change"]["hours"] if h["forecast"])["forecast"]["ensemble_kt"]
         self.assertEqual((len(hour), sum(v > 0 for v in hour)), (20, 13))
+
+    def test_outlook_stands_alone_and_does_not_move_the_warning(self):
+        without = D.snapshot(".", self.OPS, NOW, self.client())
+        self.assertIsNone(without["outlook"])
+        self.assertIn("offline", without["sources"]["outlook"]["error"])
+        self.setUp()
+        self.outlook.side_effect, self.outlook.return_value = None, ecmwf(10, 250)
+        self.assertEqual(D.snapshot(".", self.OPS, NOW, self.client())["change"], without["change"])
+        self.setUp()
+        self.outlook.side_effect, self.outlook.return_value = None, ecmwf(10, 250)
+        out = D.snapshot(".", self.OPS, NOW, self.client(fail=True))
+        self.assertEqual((out["status"], out["change"]), ("unavailable", None))
+        self.assertTrue(out["outlook"]["hours"])
+        self.assertIsNone(D.snapshot(".", self.OPS, NOW + 15 * 3600, self.client(fail=True))["outlook"])  # the run is too old by then
 
     def test_unknown_direction_and_foreign_grid_point_give_no_forecast(self):
         self.assertEqual(D.snapshot(".", {"reported": None, "observed": {"direction": None}}, NOW, self.client())["reason"], "Operating direction not known")

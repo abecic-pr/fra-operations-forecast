@@ -345,7 +345,7 @@ Requested by Philipp: an operator will not click through every aircraft, so the 
   - `hours[]`: `measured` (at least 5 ten-minute readings of the full hour), `forecast` with `low_kt`/`high_kt`, `change_probability`, `operating` (false from 23:00 to 05:00 local). Tailwind counts for the direction in use; negative is headwind.
   - `sources`: when the wind forecast was fetched, the latest station reading, and the last error of each.
 - **Sources:** ICON-D2 wind through Open-Meteo at grid point 50.0380/8.5623 and the 10-minute wind of DWD station 1420. The server fetches each at most every 10 minutes and retries a failure after one minute. Another grid point or unit is refused, because the calibration belongs to this one. Compared on 26 Dec 2026, the API's wind speed was 0.97 to 0.99 times that of the native runs the model was calibrated on.
-- **Ensemble:** the 20 runs of ICON-D2-EPS (Open-Meteo ensemble API, same grid point, fetched at most every 30 minutes) are drawn as thin lines and counted: `change.ensemble` with `runs` and `to_change`, `hours[].forecast.ensemble_kt`. A run counts if it alone makes a change in 24 hours more likely than not. The count does not enter `probability`, see `docs/direction-change-model.md`. Without the ensemble everything else keeps working.
+- **Ensemble:** the 20 runs of ICON-D2-EPS (Open-Meteo ensemble API, same grid point, fetched at most every 30 minutes) were drawn as thin lines until 30 Dec 2026 and are now only counted: `change.ensemble` with `runs` and `to_change`, `hours[].forecast.ensemble_kt`. A run counts if it alone makes a change in 24 hours more likely than not. The count does not enter `probability`, see `docs/direction-change-model.md`. Without the ensemble everything else keeps working.
 - **Open-Meteo limit:** it sometimes answers HTTP 429. The console then says that the forecast is missing or how old it is.
 - **To decide:** a direction change from 70 %, and a wind limit exceeded on runway 18 (15 kt) or for landing (10 kt) in the next 24 hours. For the limits the worse of the app's two wind forecasts counts, so a limit that All shows as exceeded is never missed here. An exceeded landing limit is part of a reported change, not a second decision.
 - **Affected departures:** from 45 minutes before the change can start, aircraft received on the ground with their predicted route to the centre runway in both directions. Before that, only the departures on the flight board, without routes: stand and assigned runway are not published.
@@ -374,3 +374,15 @@ The Ground strip ("Next take-offs") has one forecast per aircraft received on th
 
 **Clock.** The console keeps polling in a background tab (every 20 to 30 s, browsers may slow it to once a minute) and stores the clocks in `localStorage`. The server instance keeps its own clock per aircraft and passes it on. A silence of up to 3 h at the same place (transponder off at the stand) belongs to the same stay.
 **Limit:** nobody polls while no console is open, and a Vercel instance forgets its memory when it ends. Tracking around the clock needs a scheduled collector and a database; neither exists yet. The adsb.lol map host refuses automated clients, so past tracks of the day are not read from there.
+
+## Update: 4-day outlook in Decisions (30 Dec 2026)
+
+Requested by Philipp: more than the 24 hours shown so far, and a more readable picture of a wind change.
+
+- **Decisions** has two periods, 24 hours and 4 days. Without an expected change it opens with 4 days, with one it opens with 24 hours. The outlook raises no decision; the warning stays with the tested 24-hour model.
+- **4 days** shows the chance per hour that 07 or 25 is in use (bright amber from 70 %) and the tailwind with two ranges. Hours of the night closure stay empty. One sentence above says when the other direction becomes likely (two hours in a row from 70 %), and names a contradiction with the 24-hour forecast.
+- **24 hours:** the 20 ensemble lines are gone, because they looked like probabilities and lie too close together. The scale follows the data.
+- **`GET /api/direction-change`**, additive: `outlook` with `run`, `published_at`, `horizon_hours`, `tested[]` and `hours[]` (`from`, `operating`, `chance_07`, `tailwind_25_kt`, `range_50_kt`, `range_80_kt`, `lead_day`). Tailwind here always counts for 25. `outlook` can be there while `change` is `null`, because it has its own source. It is `null` if the run was published more than 14 hours ago.
+- **Source:** ECMWF IFS 0.25 degree, 4 runs a day, read from Open-Meteo's open data bucket on AWS (CC BY 4.0), so without the API's daily limit. New Python dependency: `omfiles`.
+- **Model and test:** `docs/direction-outlook.md`.
+- The Pencilrec knowledge page could not be read from this session; the knowledge check is open.

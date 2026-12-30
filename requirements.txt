@@ -2,3 +2,5 @@
 scikit-learn==1.9.1
 # Reads the DWD radar composite (HDF5) for the winter-service layer.
 h5py>=3.10,<4
+# Reads the ECMWF runs for the 4-day outlook of the operating direction.
+omfiles>=1.2,<2

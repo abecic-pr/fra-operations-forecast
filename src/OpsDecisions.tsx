@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { barb, percent, stillHandled, type ChangeForecast, type DirectionChange, type Mark } from './data/directionChange';
+import { barb, percent, stillHandled, type ChangeForecast, type DirectionChange, type Mark, type Outlook } from './data/directionChange';
 import type { BoardFlight } from './data/ops';
 import { boardTime } from './data/ops';
 import { AMBER, MUTED, RED, day, fx, hm } from './opsShared';
@@ -14,6 +14,7 @@ const load = (): Mark | null => { try { return JSON.parse(window.localStorage.ge
 
 export default function OpsDecisions({ now, data, error, mismatch, limits, departures, board, map }: Props) {
   const [mark, setMark] = useState<Mark | null>(load);
+  const [chart, setChart] = useState<'day' | 'days' | null>(null);
   const save = (how: Mark['how'] | null) => { const next = how && data?.change ? { how, to: data.change.to, since: data.since, middle: data.change.middle } : null; setMark(next); try { window.localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* the mark then lasts until the page closes */ } };
   const at = (t: string | number) => `${day(t) === day(now) ? '' : `${day(t)} `}${hm(t)}`, span = (c: ChangeForecast) => `${at(Math.max(now, Date.parse(c.from)))} to ${day(c.until) === day(Math.max(now, Date.parse(c.from))) ? hm(c.until) : at(c.until)} UTC`;
   const c = data?.change ?? null, alert = !!c?.alert, handled = alert && stillHandled(mark, data!), open = alert && !handled;
@@ -21,11 +22,17 @@ export default function OpsDecisions({ now, data, error, mismatch, limits, depar
   const start = c ? Math.max(now, Date.parse(c.middle)) : 0, planned = alert && board ? board.filter(f => f.operation === 'departure' && boardTime(f) >= start && boardTime(f) < start + 3 * H && !/cancel|departed/i.test(f.status)) : [];
   // an exceeded landing limit is the reason for a reported change, not a second decision
   const landing = limits.find(l => l.id === 'landing' && l.ok === false), broken = limits.filter(l => l.ok === false && !(alert && l === landing)), fine = limits.filter(l => l.ok), unchecked = limits.filter(l => l.ok === null), plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  const title = !data ? error ? 'Change forecast not available' : 'Loading' : !c ? 'Change forecast not available' : alert ? `Change to ${c.to}: ${percent(c.probability)}, likely ${span(c)}` : c.probability < .4 ? 'No direction change expected' : `Change to ${c.to} possible, not yet likely enough to report`;
+  const title = !data ? error ? '24-hour change forecast not available' : 'Loading' : !c ? '24-hour change forecast not available' : alert ? `Change to ${c.to}: ${percent(c.probability)}, likely ${span(c)}` : c.probability < .4 ? 'No direction change expected' : `Change to ${c.to} possible, not yet likely enough to report`;
   const text = !c ? data?.reason ?? error ?? '' : alert ? `Most likely from ${at(start)}.${near ? longer ? ` ${plural(longer, 'aircraft on the ground gets', 'aircraft on the ground get')} at least 0.5 km more taxi route: check the start-up times.` : ' No aircraft on the ground gets a clearly longer taxi route.' : ''}${board ? ` The flight board lists ${plural(planned.length, 'departure', 'departures')} in the 3 hours after that.` : ''}${landing ? ` ${landing.title}.` : ''}`
     : `The chance is ${percent(c.probability)} for a change from ${data!.direction} to ${c.to} in the next 24 hours. It becomes a decision at 70 %.`;
   // the ensemble stands beside the tested probability; amber only if the two point in different directions
   const e = c?.ensemble, odd = !!e && (alert ? e.to_change < e.runs / 2 : c!.probability < .4 && e.to_change >= e.runs / 2);
+  // the outlook: what it says beyond the tested 24 hours, and where it contradicts them
+  const o = data?.outlook ?? null, used = data?.direction ?? null, away = (h: Outlook['hours'][number]) => h.chance_07 === null ? null : used === '07' ? 1 - h.chance_07 : h.chance_07, other = used === '07' ? '25' : '07';
+  const flown = o?.hours.filter(h => h.operating) ?? [], lasting = (from: number, until: number) => flown.find((h, i) => { const t = Date.parse(h.from); return t >= from && t < until && away(h)! >= .7 && !!flown[i + 1] && away(flown[i + 1])! >= .7; });
+  const next = o && used ? lasting(alert ? Infinity : now + 24 * H - H, Infinity) : undefined, early = o && c && c.probability < .4 ? lasting(now - H, now + 24 * H - H) : undefined, end = o ? Date.parse(o.hours[o.hours.length - 1].from) + H : 0;
+  const outlookText = !o || !used || alert ? '' : next ? `Outlook: ${other} likely on ${at(next.from)} UTC.` : flown.some(h => away(h)! >= .5) ? `Outlook to ${at(end)} UTC: direction open at times.` : `Outlook to ${at(end)} UTC: ${used} stays likely.`;
+  const shown = o && (!c || (chart ?? (alert ? 'day' : 'days')) === 'days') ? 'days' : 'day';
   return <div className="ops-decisions">
     <section className="ops-queue" aria-label="Decisions">
       <div className="ops-title"><h2>To decide <i>{broken.length + Number(open)}</i></h2></div>
@@ -40,9 +47,10 @@ export default function OpsDecisions({ now, data, error, mismatch, limits, depar
       {data && <div className="ops-card is-note"><i>Tested on 55 days not used for training: {data.tested.false} of {data.tested.alerts} alerts were false. {data.tested.inside} of {data.tested.changes} changes fell in the predicted span, which is {data.tested.spanHours} h long in the middle.</i></div>}
     </section>
     <section className="ops-case" aria-label="Direction change">
-      <div className="ops-verdict"><div><h1>{title}</h1><p>{text}{e && <span style={{ color: odd ? AMBER : undefined }}> {e.to_change} of {e.runs} DWD ensemble runs point to a change.</span>}</p>{mismatch && <p style={{ color: AMBER }}>{mismatch}</p>}{data?.basis === 'adsb_movements' && <p style={{ color: AMBER }}>Direction not reported: taken from landings and take-offs seen in ADS-B.</p>}</div>
+      <div className="ops-verdict"><div><h1>{title}</h1><p>{text}{e && <span style={{ color: odd ? AMBER : undefined }}> {e.to_change} of {e.runs} DWD ensemble runs point to a change.</span>}</p>{outlookText && <p>{outlookText}{early && <span style={{ color: AMBER }}> It sees {other} already on {at(early.from)}, unlike the 24-hour forecast.</span>}</p>}{mismatch && <p style={{ color: AMBER }}>{mismatch}</p>}{data?.basis === 'adsb_movements' && <p style={{ color: AMBER }}>Direction not reported: taken from landings and take-offs seen in ADS-B.</p>}</div>
         {open && <div><button className="ops-quiet" onClick={() => save('not_relevant')}>Not relevant</button><button className="ops-main" onClick={() => save('checked')}>Checked</button></div>}</div>
-      {c ? <Meteogram c={c} direction={data!.direction!} now={now}/> : <div/>}
+      <div className="ops-title ops-chart-title"><h2>{shown === 'days' ? 'Next 4 days, hour by hour' : 'Next 24 hours'}</h2>{c && o && <nav className="ops-views" aria-label="Period"><button aria-pressed={shown === 'day'} onClick={() => setChart('day')}>24 hours</button><button aria-pressed={shown === 'days'} onClick={() => setChart('days')}>4 days</button></nav>}</div>
+      {shown === 'days' ? <OutlookChart o={o!} direction={used!} now={now} tall={!alert}/> : c ? <Meteogram c={c} direction={data!.direction!} now={now}/> : <div/>}
       {alert && <div className="ops-affected">
         <div>{near ? <><div className="ops-title"><h2>Departures on the ground, route to the centre runway</h2><span>{rows.length}</span></div>
             <div className="ops-cols ops-dep"><span>Flight</span><span>Position</span><span>{data!.direction}C</span><span>{c!.to}C</span><span>Difference</span></div>
@@ -57,25 +65,44 @@ export default function OpsDecisions({ now, data, error, mismatch, limits, depar
   </div>;
 }
 
+/** 4 days: chance of each direction per hour, and the wind behind it. Night hours stay empty: no movement shows a direction then. */
+function OutlookChart({ o, direction, now, tall }: { o: Outlook; direction: '07' | '25'; now: number; tall: boolean }) {
+  const hours = o.hours, n = hours.length, w = 100 / n, sign = direction === '25' ? 1 : -1, other = direction === '25' ? '07' : '25', first = Date.parse(hours[0].from), x = (t: number) => (t - first) / (n * H) * 100;
+  const BARS = tall ? 130 : 76, FAN = tall ? 220 : 122, TOP = 48 + BARS, END = TOP + FAN, top = Math.max(6, ...hours.flatMap(h => h.range_80_kt.map(Math.abs))), y = (v: number) => FAN / 2 - v * FAN / 2 / top, step = top >= 10 ? 10 : 5;
+  const line = (value: (h: Outlook['hours'][number]) => number, list = hours) => list.map(h => `${((hours.indexOf(h) + .5) / n * 1000).toFixed(1)} ${y(sign * value(h)).toFixed(1)}`).join('L');
+  const band = (r: 'range_50_kt' | 'range_80_kt') => `M${line(h => h[r][1])}L${line(h => h[r][0], [...hours].reverse())}Z`, at = (t: string) => `${day(t)} ${hm(t)}`;
+  const worst = Math.min(...o.tested.map(d => d.right));
+  return <div className="ops-meteo ops-outlook" style={{ height: END + 34 }}><div className="ops-meteo-labels" aria-hidden="true"><i style={{ top: 6 }}>Time, UTC</i><b style={{ top: 30 }}>Chance per hour</b><i style={{ top: 48 }}>Grey: {direction} in use<br/>Amber: {other} in use<br/>Bright from 70 %</i><b style={{ top: TOP }}>Tailwind on {direction}, kt</b><i style={{ top: TOP + 18 }}>Line: forecast<br/>Dark: holds 5 of 10 hours<br/>Light: holds 8 of 10 hours<br/>Empty: night closure</i><i style={{ top: END + 8 }}>ECMWF run {day(o.run)} {hm(o.run)}, in the test at least {Math.floor(worst * 100)} % of hours right on each day</i></div>
+    <div className="ops-meteo-plot" role="img" aria-label={`Chance per hour that ${other} is in use and tailwind on ${direction}, next 4 days`}>
+      {hours.map((h, i) => { const hour = new Date(h.from).getUTCHours(), p = h.chance_07 === null ? null : direction === '25' ? h.chance_07 : 1 - h.chance_07, tail = sign * h.tailwind_25_kt; return <span key={h.from} className={`ops-outlook-hour${h.operating ? '' : ' is-night'}${hour === 0 && i ? ' is-day' : ''}`} style={{ left: `${i * w}%`, width: `${w}%`, height: END }}
+        title={`${at(h.from)} UTC: ${p === null ? 'night closure' : `${other} ${percent(p)}, ${direction} ${percent(1 - p)}`}, ${fx(Math.abs(tail), 1)} kt ${tail > 0 ? 'tailwind' : 'headwind'} on ${direction}`}>
+        {(!i ? hour < 16 : hour === 0 || (hour % 6 === 0 && i > 7 && i < n - 3)) && <em className={i && hour % 12 ? 'is-minor' : undefined}>{!i || hour === 0 ? day(h.from) : hm(h.from)}</em>}
+        {p !== null && <u style={{ height: BARS }}><s className={p >= .7 ? 'is-likely' : undefined} style={{ height: `${p * 100}%` }}/></u>}</span>; })}
+      <span className="ops-outlook-half" style={{ top: 30 + BARS / 2 }}><i>50 %</i></span>
+      {[step, 0, -step].map(v => <span key={v} className={`ops-meteo-grid${v ? '' : ' is-zero'}`} style={{ top: TOP + y(v) }}><i>{v > 0 ? `+${v}` : v < 0 ? `−${-v}` : 0}</i></span>)}
+      <svg viewBox={`0 0 1000 ${FAN}`} preserveAspectRatio="none" style={{ top: TOP, height: FAN }}><path d={band('range_80_kt')} fill={MUTED} fillOpacity=".25"/><path d={band('range_50_kt')} fill={MUTED} fillOpacity=".4"/><path d={`M${line(h => h.tailwind_25_kt)}`} fill="none" stroke="#eef0f3" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>
+      <span className="ops-meteo-now" style={{ left: `${Math.max(0, x(now))}%`, top: 30, height: END - 30 }}/>
+    </div></div>;
+}
+
 /** Wind, tailwind on the direction in use, chance of a change and operating direction on one time axis (UTC). */
 function Meteogram({ c, direction, now }: { c: ChangeForecast; direction: '07' | '25'; now: number }) {
   const hours = c.hours, first = Date.parse(hours[0].from), total = hours.length * H, x = (t: number) => Math.max(0, Math.min(100, (t - first) / total * 100)), w = 100 / hours.length, mid = (i: number) => (i + .5) / hours.length * 1000;
-  const top = Math.max(12, ...hours.flatMap(h => [h.measured?.tailwind_kt ?? 0, h.forecast?.low_kt ?? 0, h.forecast?.high_kt ?? 0, h.forecast?.tailwind_kt ?? 0, ...(h.forecast?.ensemble_kt ?? [])].map(Math.abs))), y = (v: number) => 48 - v * 48 / top, TOP = 92;
+  const top = Math.max(6, ...hours.flatMap(h => [h.measured?.tailwind_kt ?? 0, h.forecast?.low_kt ?? 0, h.forecast?.high_kt ?? 0, c.tipping_point_kt ?? 0].map(Math.abs))), step = top >= 10 ? 10 : 5, y = (v: number) => 48 - v * 48 / top, TOP = 92;
   const ahead = hours.flatMap((h, i) => h.forecast ? [{ i, ...h.forecast }] : []), path = (points: [number, number][]) => points.map(([a, b], i) => `${i ? 'L' : 'M'}${a.toFixed(1)} ${b.toFixed(1)}`).join('');
   const band = path([...ahead.map(h => [mid(h.i), y(h.high_kt)] as [number, number]), ...[...ahead].reverse().map(h => [mid(h.i), y(h.low_kt)] as [number, number])]);
-  const members = ahead.filter(h => h.ensemble_kt), runs = Array.from({ length: c.ensemble?.runs ?? 0 }, (_, n) => path(members.map(h => [mid(h.i), y(h.ensemble_kt![n])]))).join('');
   const biggest = Math.max(...hours.map(h => h.change_probability ?? 0)), from = Math.max(now, Date.parse(c.from)), until = Date.parse(c.until);
   // operating direction: in use until now, then expected; the night closure stays empty
   const strip: { from: number; to: number; kind: string; text: string }[] = [];
   const add = (a: number, b: number, kind: string, text: string) => { let start: number | null = null; hours.forEach((h, i) => { const s = Math.max(a, Date.parse(h.from)), e = Math.min(b, Date.parse(h.from) + H); if (h.operating && s < e) start ??= s; const next = hours[i + 1]; if (start !== null && (!next?.operating || Date.parse(next.from) >= b)) { strip.push({ from: start, to: Math.min(e, b), kind, text }); start = null; } }); };
   add(first, now, 'used', direction);
   if (c.alert) { add(now, from, 'expected', `${direction} expected`); add(from, until, 'change', 'Change expected'); add(until, first + total, 'expected', `${c.to} expected`); } else add(now, first + total, 'expected', `${direction} expected`);
-  return <div className="ops-meteo"><div className="ops-meteo-labels" aria-hidden="true"><i style={{ top: 6 }}>Time, UTC</i><b style={{ top: 30 }}>Wind</b><i style={{ top: 56 }}>From, °<br/>Speed, kt</i><b style={{ top: 94 }}>Tailwind on {direction}, kt</b><i style={{ top: 112 }}>Dots: measured<br/>Line: forecast<br/>Area: holds 7 of 10 hours<br/>{c.ensemble && <>Thin: {c.ensemble.runs} ensemble runs<br/></>}Dashed: usually changed</i><b style={{ top: 206 }}>Change per hour, %</b><b style={{ top: 237 }}>Operating direction</b></div>
+  return <div className="ops-meteo"><div className="ops-meteo-labels" aria-hidden="true"><i style={{ top: 6 }}>Time, UTC</i><b style={{ top: 30 }}>Wind</b><i style={{ top: 56 }}>From, °<br/>Speed, kt</i><b style={{ top: 94 }}>Tailwind on {direction}, kt</b><i style={{ top: 112 }}>Dots: measured<br/>Line: forecast<br/>Area: holds 7 of 10 hours<br/>Dashed: usually changed</i><b style={{ top: 206 }}>Change per hour, %</b><b style={{ top: 237 }}>Operating direction</b></div>
     <div className="ops-meteo-plot" role="img" aria-label={`Wind, tailwind on ${direction}, chance of a change and operating direction by hour`}>
       {c.alert && <span className="ops-meteo-span" style={{ left: `${x(from)}%`, width: `${x(until) - x(from)}%` }}/>}
-      {[10, 0, -10].map(v => <span key={v} className={`ops-meteo-grid${v ? '' : ' is-zero'}`} style={{ top: TOP + y(v) }}><i>{v > 0 ? `+${v}` : v < 0 ? `−${-v}` : 0}</i></span>)}
+      {[step, 0, -step].map(v => <span key={v} className={`ops-meteo-grid${v ? '' : ' is-zero'}`} style={{ top: TOP + y(v) }}><i>{v > 0 ? `+${v}` : v < 0 ? `−${-v}` : 0}</i></span>)}
       {c.tipping_point_kt !== null && <span className="ops-meteo-tip" style={{ top: TOP + y(c.tipping_point_kt) }}/>}
-      <svg viewBox="0 0 1000 96" preserveAspectRatio="none" style={{ top: TOP }}><path d={band} fill={MUTED} fillOpacity=".28"/><path d={runs} fill="none" stroke="#c3c9d1" strokeOpacity=".45" strokeWidth="1" vectorEffect="non-scaling-stroke"/><path d={path(ahead.map(h => [mid(h.i), y(h.tailwind_kt)]))} fill="none" stroke="#eef0f3" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>
+      <svg viewBox="0 0 1000 96" preserveAspectRatio="none" style={{ top: TOP }}><path d={band} fill={MUTED} fillOpacity=".28"/><path d={path(ahead.map(h => [mid(h.i), y(h.tailwind_kt)]))} fill="none" stroke="#eef0f3" strokeWidth="2" vectorEffect="non-scaling-stroke"/></svg>
       <span className="ops-meteo-base"/>
       {biggest < .01 && <i className="ops-meteo-few" style={{ left: `calc(${x(now)}% + 8px)` }}>under 1 % in every hour</i>}
       {hours.map((h, i) => { const v = h.measured ?? h.forecast, p = h.change_probability ?? 0, t = Date.parse(h.from), hour = new Date(t).getUTCHours(); return <span key={h.from} className={`ops-meteo-hour${i % 2 ? ' is-odd' : ''}`} style={{ left: `${i * w}%`, width: `${w}%`, color: h.measured ? MUTED : undefined }}

@@ -4,7 +4,11 @@ import type { Direction } from './ground';
 type Wind = { wind_speed_kt: number; wind_from_deg_true: number; tailwind_kt: number };
 export type ChangeHour = { from: string; operating: boolean; measured: Wind | null; forecast: (Wind & { low_kt: number; high_kt: number; ensemble_kt?: number[] | null }) | null; change_probability: number | null };
 export type ChangeForecast = { to: Direction; probability: number; alert: boolean; from: string; middle: string; until: string; tipping_point_kt: number | null; ensemble?: { runs: number; to_change: number } | null; hours: ChangeHour[] };
+/** 4-day outlook from ECMWF: chance per hour that 07 is in use, and the tailwind on 25 with the ranges that held 5 and 8 of 10 hours in the test. */
+export type OutlookHour = { from: string; operating: boolean; chance_07: number | null; tailwind_25_kt: number; range_80_kt: [number, number]; range_50_kt: [number, number] };
+export type Outlook = { run: string; published_at: string; hours: OutlookHour[]; tested: { day: number; right: number }[] };
 export type DirectionChange = {
+  outlook: Outlook | null; outlookPublishedAt: string | null;
   generatedAt: string; status: 'available' | 'unavailable'; reason: string | null; direction: Direction | null; basis: 'reported' | 'adsb_movements' | null; since: string | null;
   change: ChangeForecast | null; windFetchedAt: string | null; windError: string | null; ensembleFetchedAt: string | null; stationLatest: string | null; stationError: string | null;
   tested: { alerts: number; false: number; changes: number; inside: number; spanHours: number };
@@ -14,7 +18,7 @@ export function adaptDirectionChange(raw: any): DirectionChange {
   if (!String(raw?.schema_version).startsWith('direction-change-0.') || !Number.isFinite(Date.parse(raw.generated_at))) throw new Error('Invalid change forecast');
   const c = raw.change, e = raw.model.evaluation;
   if (c && (!Array.isArray(c.hours) || ![c.from, c.middle, c.until].every((t: string) => Number.isFinite(Date.parse(t))))) throw new Error('Invalid change forecast');
-  return { generatedAt: raw.generated_at, status: c ? 'available' : 'unavailable', reason: raw.reason ?? null, direction: raw.direction, basis: raw.direction_basis, since: raw.direction_since ?? null, change: c ?? null,
+  return { generatedAt: raw.generated_at, status: c ? 'available' : 'unavailable', reason: raw.reason ?? null, direction: raw.direction, basis: raw.direction_basis, since: raw.direction_since ?? null, change: c ?? null, outlook: raw.outlook?.hours?.length ? raw.outlook : null, outlookPublishedAt: raw.sources.outlook?.published_at ?? null,
     windFetchedAt: raw.sources.wind_forecast.fetched_at, windError: raw.sources.wind_forecast.error, ensembleFetchedAt: raw.sources.ensemble?.fetched_at ?? null, stationLatest: raw.sources.station_wind.latest, stationError: raw.sources.station_wind.error,
     tested: { alerts: e.model.alerts, false: e.model.false, changes: e.changes_3h_ahead.scored, inside: e.changes_3h_ahead.inside_model_span, spanHours: e.changes_3h_ahead.median_span_h } };
 }
