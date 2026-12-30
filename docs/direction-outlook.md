@@ -42,4 +42,4 @@ Rebuild with `scripts/direction_outlook_model.py` (`runs`, `train`). Scores are 
 
 ## Deployment
 
-`omfiles` adds 3.6 MB to the Vercel function, whose limit is 225 MB; the Python packages alone take about 213 MB. `vercel.json` therefore leaves out files that only training reads (`*-blocks.json`, `snow-mos-experiments*`, `scripts`, `docs/images`). The next larger dependency will not fit without removing another.
+`omfiles` (3.6 MB) pushed the Vercel function over its limit of 225 MB. scikit-learn, unused in Git deployments, therefore moved to `requirements-ml.txt`, and `vercel.json` leaves out files that only training reads. A packaged deployment with trained wind models needs an extra step, see `docs/deployment.md`.
