@@ -71,8 +71,11 @@ function OutlookChart({ o, direction, now, tall }: { o: Outlook; direction: '07'
   const chance = (h: Outlook['hours'][number]) => h.chance_07 === null ? null : direction === '25' ? h.chance_07 : 1 - h.chance_07, tail = (h: Outlook['hours'][number]) => sign * h.tailwind_25_kt, side = (v: number) => `${fx(Math.abs(v), 0)} kt ${v > 0 ? 'tailwind' : 'headwind'}`;
   // hours of one operating day with the same answer become one block
   const blocks: { kind: 'stays' | 'open' | 'other' | 'night'; from: number; to: number; low: number; high: number }[] = [];
-  hours.forEach((h, i) => { const p = chance(h), kind = p === null ? 'night' : p >= .7 ? 'other' : p > .3 ? 'open' : 'stays', last = blocks[blocks.length - 1], q = p ?? 0;
-    if (last?.kind === kind) { last.to = i + 1; last.low = Math.min(last.low, q); last.high = Math.max(last.high, q); } else blocks.push({ kind, from: i, to: i + 1, low: q, high: q }); });
+  const kinds = hours.map(h => { const p = chance(h); return p === null ? 'night' as const : p >= .7 ? 'other' as const : p > .3 ? 'open' as const : 'stays' as const; });
+  // up to 5 calmer hours between open ones belong to an open day, otherwise it falls into pieces too small to read
+  for (let i = 1, start = 0; i <= n; i++) if (i === n || kinds[i] !== kinds[start]) { if (kinds[start] === 'stays' && i - start <= 5 && [kinds[start - 1], kinds[i]].every(k => k === 'open' || k === 'other')) kinds.fill('open', start, i); start = i; }
+  hours.forEach((h, i) => { const q = chance(h) ?? 0, last = blocks[blocks.length - 1];
+    if (last?.kind === kinds[i]) { last.to = i + 1; last.low = Math.min(last.low, q); last.high = Math.max(last.high, q); } else blocks.push({ kind: kinds[i], from: i, to: i + 1, low: q, high: q }); });
   const TOP = 104, FAN = tall ? 250 : 140, END = TOP + FAN, values = hours.flatMap(h => h.range_80_kt.map(v => sign * v));
   // zero stays far enough from both edges for its two labels
   let up = Math.max(5, ...values) + 1, down = Math.max(5, ...values.map(v => -v)) + 1;
