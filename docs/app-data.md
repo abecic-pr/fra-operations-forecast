@@ -386,3 +386,10 @@ Requested by Philipp: more than the 24 hours shown so far, and a more readable p
 - **Source:** ECMWF IFS 0.25 degree, 4 runs a day, read from Open-Meteo's open data bucket on AWS (CC BY 4.0), so without the API's daily limit. New Python dependency: `omfiles`.
 - **Model and test:** `docs/direction-outlook.md`.
 - The Pencilrec knowledge page could not be read from this session; the knowledge check is open.
+
+## Update: loading screen (30 Dec 2026)
+
+- `src/LoadingScreen.tsx` replaces the illustrated 3D start scene. That scene showed wind and runway use that were not the real situation. The app no longer depends on `maplibre-gl`; the page `/how-it-works` still loads it by itself.
+- **Console (`#ops`):** lists the six requests with their true state: waiting, time stamp of the data, or not available. The bar counts answered requests; it is not an estimate of time.
+- **When the console opens:** as soon as every request is answered; after 10 s if the operating direction and its forecast are answered; after 20 s at the latest. At least one source must have delivered data. If all fail, the screen says so, keeps polling and opens by itself once data arrive.
+- **Overview:** waits for `/api/forecast` alone, so it shows a moving line without a share.

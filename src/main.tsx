@@ -9,7 +9,7 @@ import WeatherBot from './WeatherBot';
 import WinterDashboard from './WinterDashboard';
 import OperationsOverview from './OperationsOverview';
 import AirportOverview from './AirportOverview';
-import StartupScreen from './StartupScreen';
+import LoadingScreen, { CONSOLE_SOURCES } from './LoadingScreen';
 const OpsConsole = lazy(() => import('./OpsConsole')); // live operations console, #ops
 const Airport3D = lazy(() => import('./Airport3D')); // loaded only when the 3D mode opens
 import { backendWindProvider, airportDirection, formatUtc, frameAt, type WindDataset, type WindProvider } from './data/wind';
@@ -48,7 +48,7 @@ function App() {
   function changeMode(next:'overview'|'dashboard'|'map'|'winter'|'3d'){setMode(next);window.history.replaceState(null,'',`#${next}`);}
   const traffic=useTraffic(now,dataset?airportDirection(dataset,0).direction:null);
   if(mode==='3d')return <Suspense fallback={<main className="fra3d-boot">Loading 3D view …</main>}><Airport3D onBack={()=>changeMode('overview')}/></Suspense>;
-  if(!dataset)return <StartupScreen error={error}/>;
+  if(!dataset)return <LoadingScreen error={error}/>;
   const example=examplePlan(exampleAt),activeDataset=planningPreview?example.dataset:dataset;
   const planning={board:planningPreview?example.board:traffic.board,preview:planningPreview,onPreview:()=>{setPlanningPreview(v=>!v);setExampleAt(Date.now());setHour(0);setPlaying(false);setSelectedWindow(null);setProposals([]);},selected:selectedWindow,onSelect:setSelectedWindow,proposals,onProposal:(id:string)=>setProposals(ids=>ids.includes(id)?ids.filter(v=>v!==id):[...ids,id])};
   const frame=frameAt(activeDataset,hour);
@@ -65,7 +65,7 @@ function App() {
 function Root(){
   const [ops,setOps]=useState(()=>/^#ops(\/|$)/.test(window.location.hash));
   useEffect(()=>{const change=()=>setOps(/^#ops(\/|$)/.test(window.location.hash));window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[]);
-  return ops?<Suspense fallback={<main className="fra3d-boot">Loading console …</main>}><OpsConsole onBack={()=>{window.location.hash='#overview';}}/></Suspense>:<App/>;
+  return ops?<Suspense fallback={<LoadingScreen sources={CONSOLE_SOURCES}/>}><OpsConsole onBack={()=>{window.location.hash='#overview';}}/></Suspense>:<App/>;
 }
 inject(); // Vercel Web Analytics: anonymous, cookie-free page views (only reports on Vercel)
 createRoot(document.getElementById('root')!).render(<StrictMode><Root/></StrictMode>);

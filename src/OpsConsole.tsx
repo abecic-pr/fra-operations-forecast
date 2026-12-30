@@ -1,3 +1,4 @@
+import LoadingScreen, { CONSOLE_SOURCES, type LoadingSource } from './LoadingScreen';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import OpsDecisions, { type Departure, type LimitCheck } from './OpsDecisions';
 import './ops.css';
@@ -50,6 +51,7 @@ export default function OpsConsole({ onBack }: { onBack: () => void }) {
   if (polled?.source.status === 'available' && (!received.current || Date.parse(polled.generated_at) >= Date.parse(received.current.generated_at))) received.current = polled;
   const forecasts = useMemo(() => new Map(taxi.data?.aircraft.map(t => [t.hex, t])), [taxi.data]);
   const adsb = useMemo(() => received.current && { ...received.current, aircraft: received.current.aircraft.map(a => ownFlight(a, forecasts.get(a.hex))) }, [received.current, forecasts]);
+  const mounted = useRef(performance.now()), entered = useRef(false); // `now` can jump when the server's time arrives
   const stays = useStays(adsb, events, now);
   const f = forecast.data, qnh = f?.current?.qnh ?? null, opened = useRef(now), reported = ops.data?.reported ?? null;
   const points = useMemo(() => f?.points.filter(p => Date.parse(p.t) > now) ?? [], [f, Math.floor(now / 60_000)]);
@@ -139,7 +141,7 @@ export default function OpsConsole({ onBack }: { onBack: () => void }) {
   const winds = [...day24, ...(dc?.hours ?? []).flatMap(h => h.forecast ? [{ t: h.from, ws: h.forecast.wind_speed_kt, wd: h.forecast.wind_from_deg_true }] : [])];
   const limitCheck = (id: LimitCheck['id'], ref: Ref, name: string, hdg: number, limit: number, stateOf: (p: Point) => string): LimitCheck => {
     const worst = winds.reduce((m, p) => Math.max(m, -(head(p, hdg) ?? 0)), 0), over = winds.filter(p => -(head(p, hdg) ?? 0) > limit).map(p => p.t), closed = day24.filter(p => stateOf(p) === 'not_usable').map(p => p.t), first = [...over, ...closed].sort((a, b) => Date.parse(a) - Date.parse(b))[0];
-    if (!day24.length) return { id, ok: null, title: name, note: 'Weather forecast not available' };
+    if (!day24.length) return { id, ok: null, title: name, note: forecast.error ? 'Weather forecast not available' : 'Weather forecast still loading' };
     return { id, ok: !first, title: first ? `${name} not usable from ${day(first) === day(now) ? hm(first) : dt(first)}` : `${name} stays usable`, note: `Tailwind ${worst > limit ? 'up to' : 'at most'} ${fx(worst, 1)} of ${limit} kt in 24 h`, open: () => { open('all'); setSelection({ kind: 'runway', id: ref }); } };
   };
   const limits = [limitCheck('r18', '18', 'Runway 18', 180, 15, p => p.r18), ...(using ? [limitCheck('landing', '07L/25R', `Landing on ${using}`, heading(using), 10, p => using === '07' ? p.s07 : p.s25)] : [])];
@@ -219,6 +221,13 @@ export default function OpsConsole({ onBack }: { onBack: () => void }) {
   const labelled = (own: typeof events) => { let last = Infinity; return [...own].sort((x, y) => Date.parse(y.seen_at) - Date.parse(x.seen_at)).map(e => { const from = Date.parse(e.seen_at), room = last - from > 5 * 60_000; if (room) last = from; return { from, to: from + 1, kind: 'event' as const, text: room ? `${e.kind === 'landing' ? '↓' : '↑'} ${e.flight ?? e.callsign ?? ''}` : undefined, title: `${e.flight ?? e.callsign ?? e.hex}, ${e.kind} ${e.runway}, ${hm(from)}` }; }); };
   const airLanes: Lane[] = REFS.map(ref => { const own = events.filter(e => ref.split('/').includes(e.runway) && now - Date.parse(e.seen_at) < AIR_PAST), n = (k: string) => own.filter(e => e.kind === k).length; return { key: ref, a: ref, b: '', c: `${count(n('landing'), 'landing')}, ${count(n('departure'), 'departure')}`, on: is('runway', ref), pick: () => toggle({ kind: 'runway', id: ref }), marks: labelled(own) }; });
 
+  // --- opening: wait for every first answer, but only 10 s once the direction and its forecast are answered, and 20 s at most. Nothing at all opens nothing
+  const answer = (i: number, got: boolean, failed: boolean, stamp?: string | null): LoadingSource => ({ ...CONSOLE_SOURCES[i], state: got ? 'ready' : failed ? 'missing' : 'waiting', at: stamp });
+  const loading = [answer(0, !!reported, !!ops.data || !!ops.error, reported?.observed_at), answer(1, !!directionChange.data?.change || !!directionChange.data?.outlook, !!directionChange.data || !!directionChange.error, directionChange.data?.generatedAt), answer(2, !!f, !!forecast.error, f?.generatedAt),
+    answer(3, !!adsb, !!polled || !!adsbError, adsb?.generated_at), answer(4, !!taxi.data, !!taxi.error, taxi.data?.generated_at), answer(5, !!board.data, !!board.error, board.data?.generatedAt)];
+  const waited = performance.now() - mounted.current, done = (s: LoadingSource) => s.state !== 'waiting';
+  if (!entered.current && loading.some(s => s.state === 'ready') && (loading.every(done) || (waited > 10_000 && loading.slice(0, 2).every(done)) || waited > 20_000)) entered.current = true;
+  if (!entered.current) return <LoadingScreen sources={loading} error={loading.every(s => s.state === 'missing')}/>;
   return <main className={`ops${view === 'decisions' ? ' is-decisions' : ''}`}>
     <header className="ops-head">
       <button className="ops-home" onClick={onBack} title="Back to the overview">Frankfurt EDDF</button>
