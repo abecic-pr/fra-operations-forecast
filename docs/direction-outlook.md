@@ -39,3 +39,7 @@ Trained on target hours from 28 Sep to 31 Oct 2026. Each run counts from its rea
 - Night closure, noise-abatement rules and traffic are not inputs.
 
 Rebuild with `scripts/direction_outlook_model.py` (`runs`, `train`). Scores are stored in `fra_forecast/models/direction-outlook-v1.json`.
+
+## Deployment
+
+`omfiles` adds 3.6 MB to the Vercel function, whose limit is 225 MB; the Python packages alone take about 213 MB. `vercel.json` therefore leaves out files that only training reads (`*-blocks.json`, `snow-mos-experiments*`, `scripts`, `docs/images`). The next larger dependency will not fit without removing another.

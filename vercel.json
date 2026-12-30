@@ -10,7 +10,7 @@
     "api/index.py": {
       "maxDuration": 300,
       "includeFiles": "deployment-data/**",
-      "excludeFiles": "{node_modules/**,src/**,public/**,dist/**,branding/**,output/**,tests/**,.venv/**,data/**,**/tests/**,**/__pycache__/**}"
+      "excludeFiles": "{node_modules/**,src/**,public/**,dist/**,branding/**,output/**,tests/**,.venv/**,data/**,**/tests/**,**/__pycache__/**,scripts/**,docs/images/**,fra_forecast/models/*-blocks.json,fra_forecast/models/snow-mos-experiments*}"
     }
   },
   "rewrites": [
