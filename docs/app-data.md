@@ -399,3 +399,4 @@ Requested by Philipp: more than the 24 hours shown so far, and a more readable p
 - **"Wind uncertain by"** gives, for each day of operation, half the width of the band (8 of 10 hours). It follows the spread of the 51 ECMWF ensemble runs, so it grows with lead time and most where the weather is undecided.
 - **Chances** move towards 50 % when the runs lie apart. Values below 5 % read "under 5 %".
 - **Accuracy** at the foot of the chart: share of hours with the right direction in the test, for day 1 and day 4. Method and test: `docs/direction-outlook.md`.
+- **"Chance of 07" (or 25), hour by hour:** the curve behind the one number in each day's block, amber from 30 %. No curve during the night closure.
