@@ -4,6 +4,8 @@
 
 ## Method
 
+**Model v2 (current, `direction-outlook-v2.json`)** takes its uncertainty from the ECMWF ensemble. Section "Version 2" below. **Model v1** is described here and takes over if the ensemble is missing or older than 26 hours.
+
 - **Wind:** ECMWF IFS 0.25 degree, grid cell 50.00 N 8.50 E, 3-hourly components, interpolated to hours and mapped linearly to DWD station 1420.
 - **Chance of 07:** logistic model on the wind of the hour, the mean of the last 6 hours, both also with lead time, and the direction in use when the run came out, fading over a day.
 - **Ranges:** quantiles of the calibration errors, growing with lead time.
@@ -11,7 +13,7 @@
 
 Trained on target hours from 28 Sep to 31 Oct 2026. Each run counts from its real publication time.
 
-## Test, 219 runs from 1 Nov to 25 Dec 2026
+## Test of v1, 219 runs from 1 Nov to 25 Dec 2026
 
 | Lead time | Right hours | Direction at issue kept | Brier | Brier, always the mean | Inside light / dark range |
 |---|---|---|---|---|---|
@@ -28,7 +30,43 @@ Trained on target hours from 28 Sep to 31 Oct 2026. Each run counts from its rea
 | 70 to 90 % | 983 | 69 % |
 | from 90 % | 4,884 | 96 % |
 
-**Beside the 24-hour warning:** at 431 moments in the test period the outlook called for a change within a day 5 times while the warning was below 40 % (3 days, 1 change came). The console names such a contradiction.
+**Beside the 24-hour warning (v1):** at 431 moments in the test period the outlook called for a change within a day 5 times while the warning was below 40 % (3 days, 1 change came). The console names such a contradiction.
+
+## Version 2: uncertainty from the ensemble
+
+v1 widened its range by a third from day 1 to day 4, the same in every weather. The measured error does grow about that much on average, but it differs far more between situations. The 51 runs of the ECMWF ensemble show which one it is:
+
+| Spread of the 51 runs | 0.7 kt | 0.9 kt | 1.2 kt | 1.6 kt | 2.7 kt |
+|---|---|---|---|---|---|
+| Wind error (RMSE) | 1.6 kt | 2.1 kt | 2.4 kt | 2.7 kt | 3.6 kt |
+
+- **Ensemble:** ECMWF IFS Europe, 9 km, hourly, cell 50.02 N 8.64 E, 00 and 06 UTC only, through Open-Meteo on AWS. Each ECMWF run is paired with the newest ensemble run published before it (up to 13.5 h older in the test).
+- **Wind:** midway between the single run and the ensemble mean. **Range:** grows with the spread. **Chance:** the wind's log odds are divided by `sqrt(1 + (0.443 x spread)^2)`, so runs that lie apart move it towards 50 %. Lead time acts through the spread.
+- **Fit:** November 2026. It could not be fitted earlier, the archive starts on 31 Oct 2026.
+
+**Test, November scored by a fit on December and the reverse, 31 Oct to 25 Dec:**
+
+| Lead time | Right hours | Brier v2 | Brier v1 | Inside 80 / 50 % range |
+|---|---|---|---|---|
+| to 24 h | 94 % | 0.047 | 0.049 | 78 / 47 % |
+| 24 to 48 h | 94 % | 0.045 | 0.052 | 79 / 49 % |
+| 48 to 72 h | 93 % | 0.051 | 0.055 | 81 / 50 % |
+| 72 to 96 h | 91 % | 0.059 | 0.073 | 82 / 51 % |
+
+The model in use (fit on November) reached 96, 97, 97 and 93 % right hours in December, a month with fewer doubtful days. The console names the lower figures of the table.
+
+| Named chance of being wrong | Hours | Wrong |
+|---|---|---|
+| to 5 % | 11,528 | 1 % |
+| 5 to 15 % | 1,425 | 14 % |
+| 15 to 30 % | 973 | 29 % |
+| 30 to 50 % | 944 | 42 % |
+
+- Named chances between 5 and 30 % were somewhat too sure. A further discount found within the training month helped in one direction of the test and hurt in the other, so it was left out.
+- The console shows nothing finer than "under 5 %" and "over 95 %": 55 days cannot tell 1 % from 4 %.
+- Six forms were compared on the same two months, so the gain over v1 is slightly flattering.
+
+Rebuild with `scripts/direction_outlook_model.py` (`ensemble`, `spread`).
 
 ## Limits
 

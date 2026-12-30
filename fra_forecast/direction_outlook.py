@@ -1,30 +1,36 @@
 """Outlook for the operating direction (07/25) at Frankfurt over 4 days, hour by hour.
 
 ECMWF wind is mapped to the airport station. A logistic model then gives the chance that 07 is in use in an hour, from that wind,
-the direction in use when the run came out and the lead time. It is an outlook and raises no alert: the tested warning for the
-next 24 hours stays in direction_change.py.
+the direction in use when the run came out and how far the 51 runs of the ECMWF ensemble lie apart in that hour: the further apart,
+the closer the chance moves to 50 % and the wider the wind range. Without the ensemble an earlier model takes over that knows the
+lead time only. It is an outlook and raises no alert: the tested warning for the next 24 hours stays in direction_change.py.
 
 Built and evaluated by scripts/direction_outlook_model.py, limits in docs/direction-outlook.md.
 """
 from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 from pathlib import Path
+from statistics import fmean, stdev
 import urllib.error
 import urllib.request
 
 from .direction_change import HOUR, iso, operating, tailwind, _unix
 
-MODEL = Path(__file__).with_name("models") / "direction-outlook-v1.json"
+MODEL = Path(__file__).with_name("models") / "direction-outlook-v2.json"
+WITHOUT_ENSEMBLE = MODEL.with_name("direction-outlook-v1.json")
 BUCKET = "https://openmeteo.s3.amazonaws.com/"  # Open-Meteo's open data on AWS: ECMWF runs as published, no daily request limit
 ECMWF = "data_run/ecmwf_ifs025/"
 CELL = 560, 754  # 50.00 N, 8.50 E in the 0.25 degree grid
-KT, HORIZON_H, KEEP_S = 1.943844, 96, 14 * HOUR
+ENSEMBLE = "data_run/ecmwf_ifs_europe_ensemble/"  # hourly, 9 km, 51 runs; 00 and 06 UTC only
+ENSEMBLE_GRID, ENSEMBLE_CELL = (1, 157257, 51), 67435  # O1280 grid, rows from north to south: 50.02 N, 8.64 E, 5 km from the airport
+KT, HORIZON_H, KEEP_S, KEEP_ENSEMBLE_S = 1.943844, 96, 14 * HOUR, 26 * HOUR
 
 
-@lru_cache(maxsize=1)
-def load():
-    return json.loads(MODEL.read_text())
+@lru_cache(maxsize=2)
+def load(path=MODEL):
+    return json.loads(path.read_text())
 
 
 class Ranges:
@@ -79,6 +85,41 @@ def fetch(known=None):
         raise ValueError(f"ECMWF run not readable: {exc}") from exc
 
 
+def read_ensemble(path):
+    """One ensemble run at the airport: {run, published, hours: {hour start: (mean, spread) of the tailwind on 25 in kt}}."""
+    import omfiles
+    import numpy as np
+    meta = _json(path + "meta.json")
+
+    def part(job):  # members are stored one by one; reading them side by side saves most of the waiting
+        component, first = job
+        reader = omfiles.OmFileReader.from_fsspec(Ranges(), path + f"wind_{component}_component_10m.om")
+        if tuple(reader.shape[:3]) != ENSEMBLE_GRID:
+            raise ValueError("ECMWF ensemble grid has changed")
+        members = slice(first, min(first + 17, ENSEMBLE_GRID[2]))
+        return np.array(reader[0, ENSEMBLE_CELL, members, :]).reshape(members.stop - first, -1)
+    with ThreadPoolExecutor(6) as pool:
+        parts = list(pool.map(part, [(c, k) for c in "uv" for k in (0, 17, 34)]))
+    u, v = np.concatenate(parts[:3]).tolist(), np.concatenate(parts[3:]).tolist()
+    return {"run": meta["reference_time"], "published": meta["created_at"], "hours": spread([hourly({"times": meta["valid_times"], "u": a, "v": b}) for a, b in zip(u, v)])}
+
+
+def spread(members):
+    """{hour start: (mean, standard deviation)} over the hours that every member has."""
+    return {t: (fmean(w), stdev(w)) for t in members[0] if all(t in m for m in members) for w in [[m[t] for m in members]]}
+
+
+def fetch_ensemble(known=None):
+    """The newest published ensemble run, or `known` if it still is the newest."""
+    run = _json(ENSEMBLE + "latest.json")["reference_time"]
+    if known and known["run"] == run:
+        return known
+    try:
+        return read_ensemble(f"{ENSEMBLE}{run[:4]}/{run[5:7]}/{run[8:10]}/{run[11:13]}{run[14:16]}Z/")
+    except (ImportError, RuntimeError) as exc:
+        raise ValueError(f"ECMWF ensemble not readable: {exc}") from exc
+
+
 def hourly(run):
     """{hour start: tailwind on 25 in kt, mean of the hour} from the 3-hourly wind components."""
     points = [(_unix(t), u * KT, v * KT) for t, u, v in zip(run["times"], run["u"], run["v"]) if math.isfinite(u) and math.isfinite(v)]
@@ -98,18 +139,40 @@ def features(wind, t, lead_h, direction):
     return [now, before, now * far, before * far, (1 if direction == "07" else -1) * math.exp(-lead_h / 24)]
 
 
-def build(run, direction, now, model=None):
+def blend(wind, ensemble):
+    """{hour start: (wind, its mean over the last 6 hours, spread)}, the wind midway between the single run and the ensemble mean."""
+    middle = {t: (w + ensemble[t][0]) / 2 for t, w in wind.items() if t in ensemble}
+    out = {}
+    for t, w in middle.items():
+        past = [middle[t - HOUR * k] for k in range(7) if t - HOUR * k in middle]
+        out[t] = w, fmean(past), ensemble[t][1]
+    return out
+
+
+def judge(model, now, before, spread_kt, lead_h, direction):
+    """Log odds that 07 is in use. Runs that lie apart pull the wind's say towards even."""
+    intercept, wind, wind6, held, soft = model["coefficients"]
+    return (intercept + wind * now + wind6 * before) / math.sqrt(1 + (soft * spread_kt) ** 2) + held * (1 if direction == "07" else -1) * math.exp(-lead_h / 24)
+
+
+def build(run, direction, now, ensemble=None):
     """Hours from now to 96 h after publication. `direction` is the one in use now; tailwinds are for 25."""
-    model = model or load()
-    wind, published, (slope, offset), out = hourly(run), _unix(run["published"]), model["calibration"], []
-    for t in sorted(wind):
-        lead = (t - published) / HOUR
-        if t + HOUR <= now or lead >= HORIZON_H:
-            continue
-        lead = max(0.0, lead)
-        middle, scale = slope * wind[t] + offset, model["error_kt"][0] + model["error_kt"][1] * lead / HORIZON_H
-        z = model["intercept"] + sum(c * v for c, v in zip(model["coefficients"], features(wind, t, lead, direction)))
+    wind, published, out = hourly(run), _unix(run["published"]), []
+    hours = [t for t in sorted(wind) if t + HOUR > now and (t - published) / HOUR < HORIZON_H]
+    mixed = blend(wind, ensemble["hours"]) if ensemble else {}
+    with_spread = bool(hours) and all(t in mixed for t in hours)  # one model for the whole chart, so that no step appears in it
+    model = load() if with_spread else load(WITHOUT_ENSEMBLE)
+    slope, offset = model["calibration"]
+    for t in hours:
+        lead = max(0.0, (t - published) / HOUR)
+        if with_spread:
+            middle, z = slope * mixed[t][0] + offset, judge(model, *mixed[t], lead, direction)
+            scale = math.hypot(model["error_kt"][0], model["error_kt"][1] * mixed[t][2])
+        else:
+            middle, scale = slope * wind[t] + offset, model["error_kt"][0] + model["error_kt"][1] * lead / HORIZON_H
+            z = model["intercept"] + sum(c * v for c, v in zip(model["coefficients"], features(wind, t, lead, direction)))
         low80, low50, high50, high80 = (round(middle + scale * q, 1) for q in model["error_quantiles"])
         out.append({"from": iso(t), "operating": operating(t), "chance_07": round(1 / (1 + math.exp(-max(-60, min(60, z)))), 3) if operating(t) else None,
                     "tailwind_25_kt": round(middle, 1), "range_80_kt": [low80, high80], "range_50_kt": [low50, high50], "lead_day": min(4, int(lead // 24) + 1)})
-    return {"run": run["run"], "published_at": run["published"], "horizon_hours": HORIZON_H, "hours": out, "tested": model["evaluation"]["by_day"]} if out else None
+    return {"run": run["run"], "published_at": run["published"], "ensemble_run": ensemble["run"] if with_spread else None, "model": model["version"], "horizon_hours": HORIZON_H,
+            "hours": out, "tested": model["evaluation"]["by_day"]} if out else None

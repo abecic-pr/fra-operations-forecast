@@ -66,6 +66,8 @@ export default function OpsDecisions({ now, data, error, mismatch, limits, depar
 }
 
 /** 4 days in words: which direction is likely per operating day, and below it whether the wind speaks for the one or the other. */
+/** 55 test days cannot tell 1 % from 4 %, so the outlook names nothing finer than 5 %. */
+const SURE = .05, rough = (p: number) => p < SURE ? 'under 5 %' : p > 1 - SURE ? 'over 95 %' : `${Math.round(p * 100)} %`;
 function OutlookChart({ o, direction, now, tall }: { o: Outlook; direction: '07' | '25'; now: number; tall: boolean }) {
   const hours = o.hours, n = hours.length, w = 100 / n, sign = direction === '25' ? 1 : -1, other = direction === '25' ? '07' : '25', first = Date.parse(hours[0].from);
   const chance = (h: Outlook['hours'][number]) => h.chance_07 === null ? null : direction === '25' ? h.chance_07 : 1 - h.chance_07, tail = (h: Outlook['hours'][number]) => sign * h.tailwind_25_kt, side = (v: number) => `${fx(Math.abs(v), 0)} kt ${v > 0 ? 'tailwind' : 'headwind'}`;
@@ -76,7 +78,11 @@ function OutlookChart({ o, direction, now, tall }: { o: Outlook; direction: '07'
   for (let i = 1, start = 0; i <= n; i++) if (i === n || kinds[i] !== kinds[start]) { if (kinds[start] === 'stays' && i - start <= 5 && [kinds[start - 1], kinds[i]].every(k => k === 'open' || k === 'other')) kinds.fill('open', start, i); start = i; }
   hours.forEach((h, i) => { const q = chance(h) ?? 0, last = blocks[blocks.length - 1];
     if (last?.kind === kinds[i]) { last.to = i + 1; last.low = Math.min(last.low, q); last.high = Math.max(last.high, q); } else blocks.push({ kind: kinds[i], from: i, to: i + 1, low: q, high: q }); });
-  const TOP = 104, FAN = tall ? 250 : 140, END = TOP + FAN, values = hours.flatMap(h => h.range_80_kt.map(v => sign * v));
+  // how far the wind can be off, for each day of operation: half the band's width
+  const spans: { from: number; to: number; off: number[] }[] = [];
+  hours.forEach((h, i) => { if (!h.operating) return; const off = (h.range_80_kt[1] - h.range_80_kt[0]) / 2, last = spans[spans.length - 1]; if (last?.to === i) { last.to = i + 1; last.off.push(off); } else spans.push({ from: i, to: i + 1, off: [off] }); });
+  const range = (off: number[]) => { const a = Math.round(Math.min(...off)), b = Math.round(Math.max(...off)); return `± ${a === b ? a : `${a} to ${b}`} kt`; };
+  const TOP = 126, FAN = tall ? 250 : 140, END = TOP + FAN, values = hours.flatMap(h => h.range_80_kt.map(v => sign * v));
   // zero stays far enough from both edges for its two labels
   let up = Math.max(5, ...values) + 1, down = Math.max(5, ...values.map(v => -v)) + 1;
   up = Math.max(up, down * 42 / (FAN - 42)); down = Math.max(down, up * 58 / (FAN - 58));
@@ -84,10 +90,10 @@ function OutlookChart({ o, direction, now, tall }: { o: Outlook; direction: '07'
   const line = (value: (h: Outlook['hours'][number]) => number, list = hours) => list.map(h => `${((hours.indexOf(h) + .5) / n * 1000).toFixed(1)} ${y(sign * value(h)).toFixed(1)}`).join('L');
   const wind = line(h => h.tailwind_25_kt), area = `M${500 / n} ${zero}L${wind}L${1000 - 500 / n} ${zero}Z`;
   const peak = hours.reduce((best, h, i) => h.operating && (best < 0 || tail(h) > tail(hours[best])) ? i : best, -1), top = peak < 0 ? null : hours[peak], left = (peak + .5) * w;
-  const worst = Math.min(...o.tested.map(d => d.right)), when = (t: string) => `${day(t)} ${hm(t)}`;
+  const right = (d: { right: number }) => `${Math.round(d.right * 100)} %`, days = o.tested, when = (t: string) => `${day(t)} ${hm(t)}`;
   return <div className="ops-meteo ops-outlook" style={{ height: END + 34 }}><div className="ops-meteo-labels" aria-hidden="true"><i style={{ top: 6 }}>Time, UTC</i><b style={{ top: 40 }}>Direction in use</b>
-      <b style={{ top: TOP }}>Wind</b><i style={{ top: TOP + zero - 21 }}>Tailwind: favours {other}</i><i style={{ top: TOP + zero + 5 }}>Headwind: favours {direction}</i><i style={{ top: TOP + zero + 26 }}>Line: forecast<br/>Band: 8 of 10 hours</i>
-      <i style={{ top: END + 8 }}>ECMWF run {when(o.run)}, in the test at least {Math.floor(worst * 100)} % of hours right on each day</i></div>
+      <b style={{ top: 82 }}>Wind uncertain by</b><b style={{ top: TOP }}>Wind</b><i style={{ top: TOP + zero - 21 }}>Tailwind: favours {other}</i><i style={{ top: TOP + zero + 5 }}>Headwind: favours {direction}</i><i style={{ top: TOP + zero + 26 }}>Line: forecast<br/>Band: 8 of 10 hours</i>
+      <i style={{ top: END + 8 }}>ECMWF run {when(o.run)}{o.ensemble_run ? ', uncertainty from 51 ensemble runs' : ', ensemble not available'}. Direction right in the test: {right(days[0])} of hours on day 1, {right(days[days.length - 1])} on day {days.length}</i></div>
     <div className="ops-meteo-plot" role="img" aria-label={`Next 4 days: ${blocks.filter(b => b.kind !== 'night').map(b => `${when(hours[b.from].from)} ${b.kind === 'open' ? 'open' : `${b.kind === 'other' ? other : direction} likely`}`).join(', ')}`}>
       <svg viewBox={`0 0 1000 ${FAN}`} preserveAspectRatio="none" style={{ top: TOP, height: FAN }}>
         <clipPath id="ops-outlook-up"><rect width="1000" height={zero}/></clipPath><clipPath id="ops-outlook-down"><rect y={zero} width="1000" height={FAN - zero}/></clipPath>
@@ -97,9 +103,10 @@ function OutlookChart({ o, direction, now, tall }: { o: Outlook; direction: '07'
       <span className="ops-meteo-grid is-zero" style={{ top: TOP + zero }}><i>0</i></span>{ticks.map(v => <span key={v} className="ops-meteo-grid" style={{ top: TOP + y(v) }}><i>{Math.abs(v)} kt</i></span>)}
       {blocks.map(b => <span key={b.from} className={`ops-outlook-block is-${b.kind}`} style={{ left: `${b.from * w}%`, width: `${(b.to - b.from) * w}%` }}>
         {b.kind === 'night' ? <i>night</i> : <><b>{b.kind === 'open' ? 'Open' : <>{b.kind === 'other' ? other : direction}<span> likely</span></>}</b>
-          <i>{b.kind === 'open' ? `${other}: ${Math.round(b.low * 100)} to ${Math.round(b.high * 100)} %` : b.kind === 'other' ? `${b.high >= .985 ? '' : 'up to '}${percent(b.high)}` : `${other}: ${b.high < .01 ? '' : 'at most '}${percent(b.high)}`}</i></>}</span>)}
+          <i>{b.kind === 'open' ? `${other}: ${Math.round(b.low * 100)} to ${Math.round(b.high * 100)} %` : b.kind === 'other' ? `${b.high > 1 - SURE ? '' : 'up to '}${rough(b.high)}` : `${other}: ${b.high < SURE ? '' : 'at most '}${rough(b.high)}`}</i></>}</span>)}
+      {spans.map(s => <span key={s.from} className="ops-outlook-off" style={{ left: `${s.from * w}%`, width: `${(s.to - s.from) * w}%` }}><i>{range(s.off)}</i></span>)}
       {hours.map((h, i) => { const hour = new Date(h.from).getUTCHours(), p = chance(h); return <span key={h.from} className={`ops-outlook-hour${hour === 0 && i ? ' is-day' : ''}`} style={{ left: `${i * w}%`, width: `${w}%`, height: END }}
-        title={`${when(h.from)} UTC: ${p === null ? 'night closure' : `${other} ${percent(p)}, ${direction} ${percent(1 - p)}`}, ${side(tail(h))} on ${direction}`}>
+        title={`${when(h.from)} UTC: ${p === null ? 'night closure' : `${other} ${rough(p)}, ${direction} ${rough(1 - p)}`}, ${side(tail(h))} on ${direction}, ± ${Math.round((h.range_80_kt[1] - h.range_80_kt[0]) / 2)} kt`}>
         {(!i ? hour < 16 : hour === 0 || (hour % 6 === 0 && i > 7 && i < n - 3)) && <em className={i && hour % 12 ? 'is-minor' : undefined}>{!i || hour === 0 ? day(h.from) : hm(h.from)}</em>}</span>; })}
       {top && <><span className="ops-outlook-dot" style={{ left: `${left}%`, top: TOP + y(tail(top)) }}/><span className={`ops-outlook-peak${left > 72 ? ' is-left' : left < 22 ? ' is-right' : ''}`} style={{ left: `${left}%`, top: TOP + Math.max(-16, y(Math.max(...top.range_80_kt.map(v => sign * v))) - 21) }}>{Math.abs(tail(top)) < .5 ? `Closest to a change: ${hm(top.from)}, wind even` : tail(top) > 0 ? `Strongest tailwind: ${hm(top.from)}, ${fx(tail(top), 0)} kt` : `Closest to a change: ${hm(top.from)}, ${side(tail(top))}`}</span></>}
       <span className="ops-meteo-now" style={{ left: `${Math.max(0, (now - first) / (n * H) * 100)}%`, top: 30, height: END - 30 }}/>

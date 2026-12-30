@@ -382,7 +382,7 @@ Requested by Philipp: more than the 24 hours shown so far, and a more readable p
 - **Decisions** has two periods, 24 hours and 4 days. Without an expected change it opens with 4 days, with one it opens with 24 hours. The outlook raises no decision; the warning stays with the tested 24-hour model.
 - **4 days** (redrawn on 30 Dec 2026 after Philipp's feedback that grey hourly bars say little on a quiet day): one block per operating day says in words which direction is likely ("25 likely", "Open", "07 likely"), with the chance of the other one. Likely means from 70 %, open is 30 to 70 % (up to 5 calmer hours in between count as open, the range shown includes them); the chance of each hour is in the tooltip. Below, the wind on the direction in use: above zero it favours the other direction (amber), below zero the one in use. One mark names the hour closest to a change or the strongest tailwind. The band holds 8 of 10 hours. One sentence above says when the other direction becomes likely (two hours in a row from 70 %), and names a contradiction with the 24-hour forecast.
 - **24 hours:** the 20 ensemble lines are gone, because they looked like probabilities and lie too close together. The scale follows the data.
-- **`GET /api/direction-change`**, additive: `outlook` with `run`, `published_at`, `horizon_hours`, `tested[]` and `hours[]` (`from`, `operating`, `chance_07`, `tailwind_25_kt`, `range_50_kt`, `range_80_kt`, `lead_day`). Tailwind here always counts for 25. `outlook` can be there while `change` is `null`, because it has its own source. It is `null` if the run was published more than 14 hours ago.
+- **`GET /api/direction-change`**, additive: `outlook` with `run`, `published_at`, `horizon_hours`, `tested[]` and `hours[]` (`from`, `operating`, `chance_07`, `tailwind_25_kt`, `range_50_kt`, `range_80_kt`, `lead_day`). Tailwind here always counts for 25. `outlook` can be there while `change` is `null`, because it has its own source. It is `null` if the run was published more than 14 hours ago. `ensemble_run` is the ECMWF ensemble behind the uncertainty, `null` if it was missing and the earlier model took over; `model` names the version; `sources.outlook_ensemble` has its age and error.
 - **Source:** ECMWF IFS 0.25 degree, 4 runs a day, read from Open-Meteo's open data bucket on AWS (CC BY 4.0), so without the API's daily limit. New Python dependency: `omfiles`.
 - **Model and test:** `docs/direction-outlook.md`.
 - The Pencilrec knowledge page could not be read from this session; the knowledge check is open.
@@ -393,3 +393,9 @@ Requested by Philipp: more than the 24 hours shown so far, and a more readable p
 - **Console (`#ops`):** lists the six requests with their true state: waiting, time stamp of the data, or not available. The bar counts answered requests; it is not an estimate of time.
 - **When the console opens:** as soon as every request is answered; after 10 s if the operating direction and its forecast are answered; after 20 s at the latest. At least one source must have delivered data. If all fail, the screen says so, keeps polling and opens by itself once data arrive.
 - **Overview:** waits for `/api/forecast` alone, so it shows a moving line without a share.
+
+## Update: uncertainty of the 4-day outlook (30 Dec 2026)
+
+- **"Wind uncertain by"** gives, for each day of operation, half the width of the band (8 of 10 hours). It follows the spread of the 51 ECMWF ensemble runs, so it grows with lead time and most where the weather is undecided.
+- **Chances** move towards 50 % when the runs lie apart. Values below 5 % read "under 5 %".
+- **Accuracy** at the foot of the chart: share of hours with the right direction in the test, for day 1 and day 4. Method and test: `docs/direction-outlook.md`.

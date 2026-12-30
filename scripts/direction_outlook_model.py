@@ -1,8 +1,10 @@
 """Builds and evaluates the 4-day outlook of the operating direction (fra_forecast/direction_outlook.py).
-Needs numpy, scikit-learn and omfiles.
+Needs numpy, scikit-learn, scipy and omfiles.
 
   python3 scripts/direction_outlook_model.py runs  WORK 2026-09-28 89   archived ECMWF runs, 4 a day (Open-Meteo on AWS)
-  python3 scripts/direction_outlook_model.py train WORK                 fits on targets before 1 Nov, scores runs from 1 Nov 2026
+  python3 scripts/direction_outlook_model.py train WORK                 v1, lead time only: fits on targets before 1 Nov, scores runs from 1 Nov 2026
+  python3 scripts/direction_outlook_model.py ensemble WORK 2026-10-31 61  archived ensemble runs, 2 a day; the archive starts on 31 Oct 2026
+  python3 scripts/direction_outlook_model.py spread WORK                v2, with the spread: fits on November, scores December, and the other way round
 
 WORK holds the movement days and the DWD wind of scripts/direction_change_model.py.
 """
@@ -80,13 +82,73 @@ def train(work):
     lead = test[:, 2] // 24
     e = {"from": "2026-11-01", "to": "2026-12-25", "runs": len(set(test[:, 0])), "by_day": [{"day": d + 1, **score(lead == d)} for d in range(4)],
          "reliability": [{"from": a, "to": min(b, 1), "hours": int(m.sum()), "days": len(set(test[m, 1] // 86400)), "on_07": round(float(test[m, 10].mean()), 3)} for a, b in ((0, .1), (.1, .3), (.3, .7), (.7, .9), (.9, 1.01)) if (m := (chance >= a) & (chance < b)).any()]}
-    O.MODEL.write_text(json.dumps({"version": "direction-outlook-v1", "calibration": [round(slope, 4), round(offset, 4)], "error_kt": [round(base, 4), round(grow, 4)], "error_quantiles": q.round(4).tolist(),
+    O.WITHOUT_ENSEMBLE.write_text(json.dumps({"version": "direction-outlook-v1", "calibration": [round(slope, 4), round(offset, 4)], "error_kt": [round(base, 4), round(grow, 4)], "error_quantiles": q.round(4).tolist(),
                                    "features": ["wind", "wind, 6 h", "wind x lead", "wind, 6 h x lead", "direction at issue, fading"], "coefficients": coef.tolist(), "intercept": intercept,
                                    "trained_on": {"runs": len(set(fit[:, 0])), "hours": len(fit), "from": "2026-09-28", "to": "2026-10-31"}, "evaluation": e,
                                    "sources": ["ECMWF IFS 0.25 degree open data through Open-Meteo on AWS (CC BY 4.0)", "adsb.lol globe_history (ODbL 1.0)", "DWD station 1420, 10-minute wind"]}, indent=1) + "\n")
     print(json.dumps(e, indent=1), slope, offset, base, grow, q, coef, intercept)
 
 
+def _ensemble(t):
+    try:
+        return O.read_ensemble(f"{O.ENSEMBLE}{t:%Y/%m/%d/%H%M}Z/")
+    except (OSError, ValueError, RuntimeError) as e:
+        return {"at": t.isoformat(), "error": repr(e)[:120]}
+
+
+def ensemble(work, first, days):
+    with ProcessPoolExecutor(8) as pool:
+        out = list(pool.map(_ensemble, [datetime.fromisoformat(first) + timedelta(hours=6 * k) for d in range(days) for k in (4 * d, 4 * d + 1)]))
+    (work / "ecmwf-ensemble.json").write_text(json.dumps([r for r in out if "error" not in r]))
+    print(sum("error" not in r for r in out), "runs, failed:", [r for r in out if "error" in r])
+
+
+def spread(work):
+    """Every ECMWF run is paired with the newest ensemble run published before it, as in operation."""
+    from scipy.optimize import minimize
+    apart = sorted(json.loads((work / "ecmwf-ensemble.json").read_text()), key=lambda r: D._unix(r["published"]))
+    since, A, B = [D._unix(r["published"]) for r in apart], rows(work), []
+    single = {D._unix(r["published"]): O.hourly(r) for r in json.loads((work / "ecmwf.json").read_text())}
+    mixed = {p: O.blend(single[p], {float(t): v for t, v in apart[bisect.bisect_right(since, p) - 1]["hours"].items()}) for p in set(A[:, 0]) if p >= since[0]}
+    A = np.array([x for x in A if x[0] in mixed and x[1] in mixed[x[0]]])
+    M = np.array([mixed[x[0]][x[1]] for x in A])
+    lead, seen, on07, held = A[:, 2], A[:, 9], A[:, 10], np.where(A[:, 11] > 0, 1, -1) * np.exp(-A[:, 2] / 24)
+    split = datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp()
+    november, december = A[:, 1] < split, A[:, 0] >= split
+    chance = lambda c: 1 / (1 + np.exp(-np.clip((c[0] + c[1] * M[:, 0] + c[2] * M[:, 1]) / np.sqrt(1 + (c[4] * M[:, 2]) ** 2) + c[3] * held, -60, 60)))
+    loss = lambda p, m: -float(np.mean(np.log(np.where(on07[m] == 1, p[m], 1 - p[m]).clip(1e-4))))
+    options = {"maxiter": 6000, "maxfev": 6000, "xatol": 1e-4, "fatol": 1e-7}
+
+    def fit(m):
+        c = minimize(lambda c: loss(chance(c), m) + 1e-3 * np.sum(np.square(c[1:])), [-1, 1, .5, 1, .5], method="Nelder-Mead", options=options).x
+        line = np.polyfit(M[m, 0], seen[m], 1)
+        e = seen - np.polyval(line, M[:, 0])
+        width = lambda s: np.hypot(s[0], s[1] * M[:, 2])
+        s = np.abs(minimize(lambda s: np.mean(np.log(width(s)[m]) + np.abs(e[m]) / width(s)[m]), [2, 1], method="Nelder-Mead").x)
+        z = e / width(s)
+        return {"chance": chance(c), "z": z, "q": np.quantile(z[m], [.1, .25, .75, .9]), "coefficients": c, "line": line, "error": s}
+
+    def score(m, p, y=on07):
+        return {"hours": int(m.sum()), "right": round(float(((p[m] >= .5) == y[m]).mean()), 3), "brier": round(float(np.mean((p[m] - y[m]) ** 2)), 3)}
+    a, b, days = fit(november), fit(december), lead // 24
+    old = O.load(O.WITHOUT_ENSEMBLE)
+    v1 = 1 / (1 + np.exp(-(old["intercept"] + A[:, 4:9] @ np.array(old["coefficients"]))))
+    crossed = np.where(december, a["chance"], b["chance"])  # each month scored by the model that has not seen it
+    inside = lambda m, lo, hi: round(float(np.mean([(f["z"][k] >= f["q"][lo]) & (f["z"][k] <= f["q"][hi]) for f, k in ((a, december & m), (b, november & m)) for k in np.flatnonzero(k)])), 3)
+    use = november | december
+    miss = lambda p, m, lo, hi: (lambda k: {"claimed_wrong_from": lo, "to": hi, "hours": int(k.sum()), "days": len(set(A[k, 1] // 86400)), "wrong": round(float(((p[k] >= .5) != on07[k]).mean()), 3)})(m & (np.minimum(p, 1 - p) >= lo) & (np.minimum(p, 1 - p) < hi))
+    e = {"from": "2026-10-31", "to": "2026-12-25", "days": len(set(A[use, 1] // 86400)), "how": "November scored by a fit on December and December by a fit on November",
+         "by_day": [{"day": d + 1, **score(use & (days == d), crossed), "brier_without_ensemble": score(use & (days == d), v1)["brier"], "inside_80": inside(days == d, 0, 3), "inside_50": inside(days == d, 1, 2)} for d in range(4)],
+         "shipped_model_december": [{"day": d + 1, **score(december & (days == d), a["chance"]), "right_without_ensemble": score(december & (days == d), v1)["right"], "brier_without_ensemble": score(december & (days == d), v1)["brier"]} for d in range(4)],
+         "claimed_against_wrong": [miss(crossed, use, lo, hi) for lo, hi in ((0, .05), (.05, .15), (.15, .3), (.3, .501))],
+         "wind_error_by_spread_kt": [{"spread": round(float(M[m, 2].mean()), 2), "rmse": round(float((seen - np.polyval(a["line"], M[:, 0]))[m].std()), 2)} for lo, hi in zip(np.quantile(M[use, 2], [0, .2, .4, .6, .8]), np.quantile(M[use, 2], [.2, .4, .6, .8, 1])) for m in [use & (M[:, 2] >= lo) & (M[:, 2] <= hi)]]}
+    O.MODEL.write_text(json.dumps({"version": "direction-outlook-v2", "calibration": a["line"].round(4).tolist(), "error_kt": a["error"].round(4).tolist(), "error_quantiles": a["q"].round(4).tolist(),
+                                   "features": ["intercept", "wind", "wind, 6 h", "direction at issue, fading", "softening by spread"], "coefficients": a["coefficients"].round(5).tolist(),
+                                   "trained_on": {"runs": len(set(A[november, 0])), "hours": int(november.sum()), "from": "2026-10-31", "to": "2026-11-30"}, "evaluation": e,
+                                   "sources": ["ECMWF IFS 0.25 degree and ECMWF ensemble Europe through Open-Meteo on AWS (CC BY 4.0)", "adsb.lol globe_history (ODbL 1.0)", "DWD station 1420, 10-minute wind"]}, indent=1) + "\n")
+    print(json.dumps(json.loads(O.MODEL.read_text())))
+
+
 if __name__ == "__main__":
     command, folder = sys.argv[1], Path(sys.argv[2])
-    runs(folder, sys.argv[3], int(sys.argv[4])) if command == "runs" else train(folder)
+    {"runs": runs, "ensemble": ensemble}[command](folder, sys.argv[3], int(sys.argv[4])) if command in ("runs", "ensemble") else {"train": train, "spread": spread}[command](folder)

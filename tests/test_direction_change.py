@@ -63,7 +63,31 @@ def ecmwf(speed_kt, wind_from, published=NOW - 1800):
     return {"run": D.iso(start), "published": D.iso(published), "times": [D.iso(start + 10800 * k) for k in range(n)], "u": [-ms * math.sin(angle)] * n, "v": [-ms * math.cos(angle)] * n}
 
 
+def ensemble(speed_kt, wind_from, apart_kt, published=NOW - 1800):
+    """51 steady runs, their tailwinds spread evenly; `apart_kt(day)` is half the distance between the outermost."""
+    run, day = ecmwf(speed_kt, wind_from, published), lambda t: max(0, (t - published) // 86400)
+    middle = O.hourly(run)
+    return {"run": run["run"], "published": run["published"], "hours": O.spread([{t: w + apart_kt(day(t)) * k / 25 for t, w in middle.items()} for k in range(-25, 26)])}
+
+
 class Outlook(unittest.TestCase):
+    def test_runs_that_lie_apart_widen_the_range_and_soften_the_chance(self):
+        run, width = ecmwf(4, 70), lambda h: h["range_80_kt"][1] - h["range_80_kt"][0]
+        close, wide = (O.build(run, "25", NOW, ensemble(4, 70, lambda d, k=k: k)) for k in (1, 10))
+        self.assertEqual((close["model"], close["ensemble_run"]), ("direction-outlook-v2", run["run"]))
+        for a, b in zip(close["hours"], wide["hours"]):
+            self.assertGreater(width(b), width(a) + 2)
+            if a["operating"]:
+                self.assertTrue(.5 < b["chance_07"] < a["chance_07"])
+        later = O.build(run, "25", NOW, ensemble(4, 70, lambda d: 1 + 3 * d))["hours"]
+        self.assertGreater(width(later[-1]), width(later[0]) + 2)
+
+    def test_an_ensemble_with_gaps_leaves_the_whole_chart_to_the_earlier_model(self):
+        run, short = ecmwf(4, 70), ensemble(4, 70, lambda d: 1)
+        short["hours"] = {t: v for t, v in short["hours"].items() if t < NOW + 48 * 3600}
+        out = O.build(run, "25", NOW, short)
+        self.assertEqual((out["model"], out["ensemble_run"], out["hours"]), ("direction-outlook-v1", None, O.build(run, "25", NOW)["hours"]))
+
     def test_wind_components_give_the_tailwind_on_25(self):
         for wind_from, kt in ((70, 10), (250, -10), (160, 0)):
             self.assertTrue(all(abs(v - kt) < 1e-6 for v in O.hourly(ecmwf(10, wind_from)).values()))
@@ -104,11 +128,14 @@ class Snapshot(unittest.TestCase):
     OPS = {"reported": {"operating_direction": "25", "since": "2026-12-21T05:00:00Z"}, "observed": {"direction": "25"}}
 
     def setUp(self):
-        for store, key, empty in ((D._wind, "series", None), (D._ensemble, "members", None), (D._station, "rows", []), (D._outlook, "run", None)):
+        for store, key, empty in ((D._wind, "series", None), (D._ensemble, "members", None), (D._station, "rows", []), (D._outlook, "run", None), (D._spread, "run", None)):
             store.update({"at": None, "tried": None, "error": None, key: empty})
         offline = patch("fra_forecast.direction_outlook.fetch", side_effect=OSError("outlook offline"))
         self.outlook = offline.start()
         self.addCleanup(offline.stop)
+        apart = patch("fra_forecast.direction_outlook.fetch_ensemble", side_effect=OSError("ensemble offline"))
+        self.apart = apart.start()
+        self.addCleanup(apart.stop)
 
     def client(self, speed=8, wind_from=70, fail=False, lat=D.GRID_POINT[0], ensemble=None):
         class Fake:
@@ -179,6 +206,13 @@ class Snapshot(unittest.TestCase):
         out = D.snapshot(".", self.OPS, NOW, self.client(fail=True))
         self.assertEqual((out["status"], out["change"]), ("unavailable", None))
         self.assertTrue(out["outlook"]["hours"])
+        self.assertIsNone(out["outlook"]["ensemble_run"])
+        self.assertIn("offline", out["sources"]["outlook_ensemble"]["error"])
+        self.setUp()
+        self.outlook.side_effect, self.outlook.return_value = None, ecmwf(10, 250)
+        self.apart.side_effect, self.apart.return_value = None, ensemble(10, 250, lambda d: 2)
+        fuller = D.snapshot(".", self.OPS, NOW, self.client())
+        self.assertEqual((fuller["change"], fuller["outlook"]["ensemble_run"]), (without["change"], out["outlook"]["run"]))
         self.assertIsNone(D.snapshot(".", self.OPS, NOW + 15 * 3600, self.client(fail=True))["outlook"])  # the run is too old by then
 
     def test_unknown_direction_and_foreign_grid_point_give_no_forecast(self):

@@ -9,6 +9,7 @@ Built and evaluated by scripts/direction_change_model.py, limits in docs/directi
 """
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 from pathlib import Path
@@ -142,6 +143,7 @@ _lock = threading.Lock()
 _wind = {"at": None, "tried": None, "series": None, "error": None}
 _ensemble = {"at": None, "tried": None, "members": None, "error": None}
 _outlook = {"at": None, "tried": None, "run": None, "error": None}
+_spread = {"at": None, "tried": None, "run": None, "error": None}
 _station = {"at": None, "tried": None, "rows": [], "error": None}
 
 
@@ -255,19 +257,22 @@ def snapshot(data_dir, operations, now=None, client=None):
     from .sources import SourceClient
     now = now or time.time()
     client = client or SourceClient(data_dir, timeout=10, attempts=1)
-    with _lock:
+    with _lock, ThreadPoolExecutor(1) as beside:  # the largest download runs beside the others
+        apart = beside.submit(_keep_fresh, _spread, "run", lambda: direction_outlook.fetch_ensemble(_spread["run"]), now)
         _keep_fresh(_wind, "series", lambda: fetch_wind(client), now)
         _keep_fresh(_station, "rows", lambda: fetch_station(client, now), now)
         _keep_fresh(_ensemble, "members", lambda: fetch_ensemble(client), now, ENSEMBLE_FRESH_S)
         _keep_fresh(_outlook, "run", lambda: direction_outlook.fetch(_outlook["run"]), now)
-        wind, station, members, far = dict(_wind), dict(_station), dict(_ensemble), dict(_outlook)
+        apart.result()
+        wind, station, members, far, apart = dict(_wind), dict(_station), dict(_ensemble), dict(_outlook), dict(_spread)
     reported, observed = operations.get("reported") or {}, operations.get("observed") or {}
     direction = reported.get("operating_direction") or observed.get("direction")
     usable = wind["series"] and now - wind["at"] <= WIND_KEEP_S
     recent = members["members"] if members["members"] and now - members["at"] <= WIND_KEEP_S else None
     result = build(wind["series"], station["rows"], direction, now, members=recent) if usable and direction else None
     reason = None if result else "Operating direction not known" if usable else "Wind forecast not available"
-    outlook = direction_outlook.build(far["run"], direction, now) if far["run"] and direction and now - _unix(far["run"]["published"]) <= direction_outlook.KEEP_S else None
+    runs = apart["run"] if apart["run"] and now - _unix(apart["run"]["published"]) <= direction_outlook.KEEP_ENSEMBLE_S else None
+    outlook = direction_outlook.build(far["run"], direction, now, runs) if far["run"] and direction and now - _unix(far["run"]["published"]) <= direction_outlook.KEEP_S else None
     latest = station["rows"][-1][0] if station["rows"] else None
     return {"schema_version": "direction-change-0.1", "generated_at": iso(now), "status": "available" if result else "unavailable", "reason": reason,
             "direction": direction, "direction_basis": "reported" if reported.get("operating_direction") else "adsb_movements" if direction else None, "direction_since": reported.get("since"),
@@ -275,6 +280,7 @@ def snapshot(data_dir, operations, now=None, client=None):
             "sources": {"wind_forecast": {"name": "DWD ICON-D2 through Open-Meteo", "fetched_at": wind["at"] and iso(wind["at"]), "error": wind["error"]},
                         "ensemble": {"name": "DWD ICON-D2-EPS, 20 runs, through Open-Meteo", "fetched_at": members["at"] and iso(members["at"]), "error": members["error"]},
                         "outlook": {"name": "ECMWF IFS 0.25 degree through Open-Meteo on AWS", "published_at": far["run"] and far["run"]["published"], "error": far["error"]},
+                        "outlook_ensemble": {"name": "ECMWF ensemble, 51 runs, through Open-Meteo on AWS", "published_at": apart["run"] and apart["run"]["published"], "error": apart["error"]},
                         "station_wind": {"name": "DWD station 1420, 10-minute mean", "latest": latest and iso(latest), "error": station["error"]}},
             "model": {"version": load()["version"], "evaluation": json.loads(EVALUATION.read_text())},
             "limitations": ["Probability of the next change of the operating direction, learned from recorded landings and take-offs; not an official DFS forecast.",
@@ -282,6 +288,6 @@ def snapshot(data_dir, operations, now=None, client=None):
                             "Between 70 and 90 % the model was too sure in the test: 13 of 25.",
                             "The wind range held 72 % of the measured hours in the test.",
                             "The ensemble count is shown beside the probability and does not enter it: no archive exists to test it against past changes.",
-                            "outlook: chance per hour that 07 is in use, up to 4 days ahead; it raises no alert and does not date a change. Tested on 219 runs of one autumn and winter.",
+                            "outlook: chance per hour that 07 is in use, up to 4 days ahead; it raises no alert and does not date a change. Its uncertainty comes from the 51 runs of the ECMWF ensemble. Tested on 55 days of one autumn and winter.",
                             "A change during the night closure is dated to the first hour of operation."]}
 
