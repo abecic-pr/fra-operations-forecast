@@ -7,6 +7,7 @@ Stand: 31. Dezember 2026
 - Der Einbruch beim Wechsel der Betriebsrichtung ist echt: 73 % des üblichen Verkehrs. Er dauert aber nur etwa 10 Minuten.
 - Danach liegt der Verkehr etwa 20 Minuten lang bei 108 %. Nach 30 bis 40 Minuten ist der Rückstand im Mittel aufgeholt.
 - Je Wechsel fehlen vorübergehend etwa 4 Flüge.
+- **Verspätungen:** Landungen in der ersten Viertelstunde fliegen 2,5 Minuten länger an. Über alle Wechsel kommen Flüge danach nicht messbar später an oder weg.
 - **Folgerung:** „Kapazität vor dem Wechsel erhöhen“ trägt als eigener Use Case nicht. Der Schaden ist klein, und Flüge lassen sich nur begrenzt früher abfertigen.
 - **Neue Richtung:** drei Use Cases aus Sicht der Lufthansa, siehe [Briefings](#use-cases-aus-sicht-der-lufthansa). Dort zählt nicht der kurze Wechsel, sondern welche Richtung den ganzen Tag gilt.
 
@@ -30,6 +31,24 @@ Eine Simulation ergab: 100 % Kapazität, beim Wechsel 71 %, danach Aufholen mit 
 - **In Flügen je Stunde:** 58 während des Wechsels, 86 in den 20 Minuten danach, 79 in der Stunde davor.
 - **Auf 07 ist das Aufholen nicht gesichert.** 18 Fälle sind dafür zu wenig.
 - **Vorher wird nicht mehr geflogen.** In der Stunde davor ist der Verkehr normal.
+
+### Verspätungen einzelner Flüge
+
+46 Wechsel am Tag, davon 16 auf 07 und 30 auf 25. Verglichen wird mit den Flügen 3 Stunden bis 45 Minuten vor dem Wechsel. Vergleichszeitpunkte ohne Wechsel (209) zeigen fast überall weniger als 1 Minute Unterschied.
+
+| | Alle Wechsel | Auf 07 | Auf 25 |
+|---|---|---|---|
+| Längerer Anflug, erste 15 Minuten | **+2,5 min [2,0 bis 3,0]** | +2,0 [1,5 bis 2,5] | +2,7 [2,2 bis 3,3] |
+| Längerer Anflug, 30 bis 60 Minuten danach | +0,1 [−0,2 bis 0,5] | +1,3 [0,6 bis 1,9] | −0,6 [−0,9 bis −0,3] |
+| Landung später als üblich, erste 3 Stunden | −0,2 [−1,4 bis 1,0] | +3,1 [1,3 bis 5,2] | −2,0 [−3,3 bis −0,8] |
+| Start später als üblich, erste 3 Stunden | −0,4 [−1,6 bis 0,9] | −1,9 [−4,1 bis 0,6] | +0,4 [−1,1 bis 1,9] |
+
+- **Längerer Anflug:** gemessen auf den letzten 150 km und gegen die übliche Zeit der jeweils geltenden Richtung. In der ersten Stunde sind das zusammen etwa 35 Flugminuten je Wechsel.
+- **Einzelne Flüge trifft es stärker:** Rund um den Wechsel brauchen 12 % der Landungen mindestens 5 Minuten länger, ohne Wechsel sind es 4 %.
+- **Starts:** keine messbare zusätzliche Verspätung.
+- **Folgeflug:** Ob das nächste Abheben derselben Flugzeuge später ist, bleibt offen: +1,9 Minuten [−0,4 bis 4,0].
+- **Auf 07 und auf 25 heben sich auf.** Bei 07 landen Flüge später, bei 25 früher. Die 16 Wechsel auf 07 sind wenig, und die Ursache ist nicht geklärt.
+- „Üblich“ ist die mittlere Uhrzeit derselben Flugnummer an anderen Tagen, nicht der Flugplan.
 
 ### Passt die Simulation?
 
@@ -57,7 +76,7 @@ Das sind Minuten für alle Flüge zusammen. Sie sind gerechnet, nicht gemessen.
 **Gegen „Kapazität vorher erhöhen“ spricht:**
 - Der Schaden ist im Mittel klein und nach 30 bis 40 Minuten vorbei.
 - Zum Aufholen reichte die normale Kapazität.
-- Ein Abflug vor Plan setzt voraus, dass Passagiere, Gepäck, Crew und Streckenfreigabe früher bereit sind. Einzelne Flüge schaffen das: 19 % der Starts lagen mindestens 10 Minuten vor ihrer üblichen Zeit (43 Tage, geschätzt aus derselben Flugnummer an anderen Tagen). Gezielt für viele Flüge zugleich ist es nicht belegt. Um 07:45 UTC wären es 20 Abflüge auf einmal.
+- Ein Abflug vor Plan setzt voraus, dass Passagiere, Gepäck, Crew und Streckenfreigabe früher bereit sind. Einzelne Flüge schaffen das: 17 % der Starts lagen mindestens 10 Minuten vor ihrer üblichen Zeit (252 Tage, geschätzt aus derselben Flugnummer an anderen Tagen). Gezielt für viele Flüge zugleich ist es nicht belegt. Um 07:45 UTC wären es 20 Abflüge auf einmal.
 - Landungen lassen sich ebenfalls kaum vorziehen, die Flugzeuge sind schon unterwegs.
 - Die genaue Uhrzeit eines Wechsels ist schwer vorherzusagen. Die angezeigte Spanne ist im Mittel 7 Stunden breit.
 - Über die Richtung entscheidet die DFS. Planungssysteme für den Bodenverkehr gibt es am Flughafen schon.
@@ -76,14 +95,14 @@ Alle drei beantworten dieselbe Frage: Was weiß Lufthansa schon vor dem Abflug �
 
 | Anflug aus | Bei Richtung 25 | Bei Richtung 07 | Unterschied |
 |---|---|---|---|
-| Nordost und Ost | 19 min | 26 min | +6 bis +7 min |
+| Nordost und Ost | 20 min | 26 min | +6 min |
 | Ostsüdost | 21 min | 26 min | +5 min |
-| Süden | 23 min | 24 min | +1 min |
-| Westen | 24 min | 19 min | −5 min |
+| Süden | 24 min | 24 min | unter 1 min |
+| Westen | 24 min | 19 min | −5 bis −6 min |
 | Nordnordwest | 22 min | 21 min | −1 min |
 
-- **Lufthansa:** Bei 07 sind 54 % der Landungen mindestens 4 Minuten länger im Anflug und 14 % mindestens 4 Minuten kürzer. Im Mittel sind es 2,6 Minuten mehr.
-- **Was das Wissen bringt:** Ist die Richtung bekannt, sinkt der mittlere Fehler der Anflugzeit von 2,9 auf 1,9 Minuten. Mehr als 5 Minuten daneben liegen dann 4 % statt 13 % der Landungen. Gerechnet ist mit der tatsächlichen Richtung. Mit einer Vorhersage ist der Gewinn etwas kleiner.
+- **Lufthansa:** Bei 07 sind 52 % der Landungen mindestens 4 Minuten länger im Anflug und 16 % mindestens 4 Minuten kürzer. Im Mittel sind es 2,0 Minuten mehr.
+- **Was das Wissen bringt:** Ist die Richtung bekannt, sinkt der mittlere Fehler der Anflugzeit von 2,8 auf 1,9 Minuten. Mehr als 5 Minuten daneben liegen dann 4 % statt 12 % der Landungen. Gerechnet ist mit der tatsächlichen Richtung. Mit einer Vorhersage ist der Gewinn etwas kleiner.
 - **Vorhersage der Richtung:** bis 72 Stunden voraus in 93 bis 94 % der Stunden richtig, siehe [Ausblick](direction-outlook.md). An Tagen mit einem Wechsel ist sie unsicherer.
 
 ### Briefing 1: Ankunft auf der Langstrecke
@@ -140,7 +159,7 @@ Bei angenommenen 0,80 € je kg sind das etwa 160 € und 16 € je Flug. Die 50
 | **Was sie sehen** | Richtung und Wind zur Startzeit, Anteil der Starts je Bahn, Warnung bei möglichem Wechsel |
 | **Entscheidung** | Die wahrscheinliche Bahn und eine Ausweichbahn vorbereiten, die Wahl der Startleistung früher absichern |
 
-**Was wir gemessen haben:** Bei Richtung 25 starten 63 % der Lufthansa-Flüge auf der 18, bei 07 sind es 49 %. Die Richtung verändert also auch die Startbahn. Beim Rollen fanden wir kaum Unterschiede, messbar war aber nur etwa ein Drittel der Starts.
+**Was wir gemessen haben:** Bei Richtung 25 starten 62 % der Lufthansa-Flüge auf der 18, bei 07 sind es 49 %. Die Richtung verändert also auch die Startbahn. Beim Rollen fanden wir kaum Unterschiede, messbar war aber nur etwa ein Drittel der Starts.
 
 **Wo das Geld steckt:** eher in weniger Aufwand und weniger Verzögerungen kurz vor dem Start als im Treibstoff. Einen Betrag können wir nicht belegen.
 
@@ -175,8 +194,8 @@ Bei angenommenen 0,80 € je kg sind das etwa 160 € und 16 € je Flug. Die 50
 
 ### Grundlage der Zahlen
 
-- 43 Tage zwischen dem 2. April und 22. Dezember 2026, ohne Streik-, Feier- und zwei Unwettertage. Die Messung läuft noch, die Werte können sich leicht ändern.
-- Nur Flüge mit mindestens 3 Stunden Abstand zu einem Wechsel. Lufthansa heißt: Funkrufname DLH, etwa 290 Landungen am Tag.
+- 252 Tage vom 1. April bis 23. Dezember 2026, ohne Streik-, Feier- und zwei Unwettertage.
+- Nur Flüge mit mindestens 3 Stunden Abstand zu einem Wechsel. Lufthansa heißt: Funkrufname DLH, etwa 295 Landungen am Tag.
 - „Anflug aus“ ist die Seite, von der das Flugzeug bei 150 km kommt, nicht das Startland.
 - Die Fehlerwerte sind an Tagen geprüft, die nicht in die Anflugzeiten eingingen. „Unbekannt“ heißt: Mittelwert aus beiden Richtungen.
 - Jahreszeit und Verkehrsmenge sind nicht getrennt.
@@ -193,7 +212,7 @@ Bei angenommenen 0,80 € je kg sind das etwa 160 € und 16 € je Flug. Die 50
 ## Grenzen
 
 - Gemessen ist der geflogene Verkehr, nicht die mögliche Kapazität.
-- Verspätungen einzelner Flüge durch einen Wechsel sind nicht enthalten. Diese Messung läuft noch.
+- Verspätungen sind gegen die übliche Uhrzeit gemessen, nicht gegen den Flugplan. Für 13 % der Flüge gibt es keine verlässliche übliche Uhrzeit.
 - Die 104 Flüge je Stunde nannte Fraport im Sommer 2023. Ein neuerer Wert ist nicht gefunden. Gemessen wurden mehr als 100 nur in etwa 1 von 100 Stunden.
 - Der Wechsel kann mit Wetter zusammenfallen, das selbst Verkehr kostet. Das ist nicht getrennt.
 
