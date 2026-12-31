@@ -151,6 +151,13 @@ def spread(work):
     for p, q in zip(sorted(of), sorted(of)[1:]):
         moved += [((t - q) // 86400, abs(of[q][t] - of[p][t])) for t in of[q] if q - p < 9 * 3600 and t in of[p] and .05 <= of[p][t] <= .95]
     e["run_to_run"] = [{"day": d + 1, "hours": len(m), "mean": round(float(np.mean(m)), 3), "nine_of_ten_within": round(float(np.quantile(m, .9)), 3)} for d in range(4) for m in [[v for k, v in moved if k == d]]]
+    # among some 80 hours one is nearly always beyond that, so the console names a shift only from a multiple that 1 run in 5 reaches
+    usual, most = [d["nine_of_ten_within"] for d in e["run_to_run"]], []
+    for p, q in zip(sorted(of), sorted(of)[1:]):
+        if q - p < 9 * 3600:
+            most.append(max(abs(of[q][t] - of[p][t]) / usual[min(3, int((t - q) // 86400))] for t in of[q] if t in of[p]))
+    e["named_from"] = round(float(np.quantile(most, .8)), 2)
+    print("run pairs", len(most), "named with factor 1:", round(float(np.mean(np.array(most) > 1)), 2))
     O.MODEL.write_text(json.dumps({"version": "direction-outlook-v2", "calibration": a["line"].round(4).tolist(), "error_kt": a["error"].round(4).tolist(), "error_quantiles": a["q"].round(4).tolist(),
                                    "features": ["intercept", "wind", "wind, 6 h", "direction at issue, fading", "softening by spread"], "coefficients": a["coefficients"].round(5).tolist(),
                                    "trained_on": {"runs": len(set(A[november, 0])), "hours": int(november.sum()), "from": "2026-10-31", "to": "2026-11-30"}, "evaluation": e,

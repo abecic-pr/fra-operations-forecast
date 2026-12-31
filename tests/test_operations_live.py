@@ -54,7 +54,7 @@ class SnapshotTests(unittest.TestCase):
         adsb = {"source": {"status": "unavailable"}, "aircraft": [], "runway_events": [event(h, "25C", 3) for h in "abc"]}
         with tempfile.TemporaryDirectory() as root:
             live.snapshot(root, lambda url: UNH, adsb, NOW)
-            live._unh["at"] = 0.0
+            live._unh["at"] = float("-inf")  # a just booted machine has a small monotonic clock
             def broken(url):
                 raise OSError("down")
             value = live.snapshot(root, broken, adsb, NOW)

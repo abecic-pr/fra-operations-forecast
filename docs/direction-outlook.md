@@ -66,7 +66,7 @@ The model in use (fit on November) reached 96, 97, 97 and 93 % right hours in De
 - The console shows nothing finer than "under 5 %" and "over 95 %": 55 days cannot tell 1 % from 4 %.
 - Six forms were compared on the same two months, so the gain over v1 is slightly flattering.
 
-**From run to run** (December, runs about 6 h apart, direction in use held fixed): for hours with a chance between 5 and 95 % the next run moved it by 5 to 6 points on average on days 1 and 2, 7 on day 3 and 12 on day 4 (counted by the lead time of the newer run); one in ten moved by more than 14, 13, 18 and 26 points. The console draws the run before as a dashed line and names the hour that moved most, but only beyond these limits (`evaluation.run_to_run`). Both runs are read with the ensemble that was the newest at their time and with the direction in use now, so only the weather moves the chance.
+**From run to run** (December, runs about 6 h apart, direction in use held fixed): for hours with a chance between 5 and 95 % the next run moved it by 5 to 6 points on average on days 1 and 2, 7 on day 3 and 12 on day 4 (counted by the lead time of the newer run); one in ten moved by more than 14, 13, 18 and 26 points. The console draws the run before as a dashed line and names the hour that moved most, but only beyond 1.17 times these limits (`evaluation.run_to_run`, `named_from`): with some 80 hours per run, 29 % of 99 December run pairs had at least one hour beyond the plain limits, 20 % beyond the raised ones. Both runs are read with the ensemble that was the newest at their time and with the direction in use now, so only the weather moves the chance.
 
 Rebuild with `scripts/direction_outlook_model.py` (`ensemble`, `spread`).
 

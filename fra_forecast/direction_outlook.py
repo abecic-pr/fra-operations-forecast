@@ -196,14 +196,15 @@ def build(run, direction, now, ensemble=None):
 
 
 def compare(outlook, previous, direction, now):
-    """Adds the chance of the run before to every hour, and as `shift` the hour that moved most beyond what runs usually differ by."""
+    """Adds the chance of the run before to every hour, and as `shift` the hour that moved most, if only 1 run in 5 moves any hour that far."""
     outlook["previous"] = None
     if not previous or _unix(outlook["run"]) - _unix(previous["run"]) != RUN_EVERY_S:
         return outlook
     old = build(previous["single"], direction, now, previous["ensemble"])  # same direction in use: only the weather moves the chance
     if not old or old["model"] != outlook["model"] or not outlook["ensemble_run"]:
         return outlook
-    before, usual, best = {h["from"]: h["chance_07"] for h in old["hours"]}, {d["day"]: d["nine_of_ten_within"] for d in load()["evaluation"]["run_to_run"]}, None
+    tested = load()["evaluation"]
+    before, usual, best = {h["from"]: h["chance_07"] for h in old["hours"]}, {d["day"]: d["nine_of_ten_within"] * tested["named_from"] for d in tested["run_to_run"]}, None
     for h in outlook["hours"]:
         h["previous_chance_07"] = before.get(h["from"])
         if h["chance_07"] is None or h["previous_chance_07"] is None:
