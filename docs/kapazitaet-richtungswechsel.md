@@ -1,4 +1,4 @@
-# Kapazität beim Richtungswechsel: Ergebnisse
+# Richtungswechsel: Ergebnisse und Use Cases
 
 Stand: 31. Dezember 2026
 
@@ -7,7 +7,8 @@ Stand: 31. Dezember 2026
 - Der Einbruch beim Wechsel der Betriebsrichtung ist echt: 73 % des üblichen Verkehrs. Er dauert aber nur etwa 10 Minuten.
 - Danach liegt der Verkehr etwa 20 Minuten lang bei 108 %. Nach 30 bis 40 Minuten ist der Rückstand im Mittel aufgeholt.
 - Je Wechsel fehlen vorübergehend etwa 4 Flüge.
-- **Folgerung:** „Kapazität vor dem Wechsel erhöhen“ trägt als eigener Use Case nicht. Der Schaden ist klein, und Flüge lassen sich nicht verlässlich früher abfertigen.
+- **Folgerung:** „Kapazität vor dem Wechsel erhöhen“ trägt als eigener Use Case nicht. Der Schaden ist klein, und Flüge lassen sich nur begrenzt früher abfertigen.
+- **Neue Richtung:** drei Use Cases aus Sicht der Lufthansa, siehe [Briefings](#use-cases-aus-sicht-der-lufthansa). Dort zählt nicht der kurze Wechsel, sondern welche Richtung den ganzen Tag gilt.
 
 ## Frage
 
@@ -56,14 +57,129 @@ Das sind Minuten für alle Flüge zusammen. Sie sind gerechnet, nicht gemessen.
 **Gegen „Kapazität vorher erhöhen“ spricht:**
 - Der Schaden ist im Mittel klein und nach 30 bis 40 Minuten vorbei.
 - Zum Aufholen reichte die normale Kapazität.
-- Ein Abflug vor Plan setzt voraus, dass Passagiere, Gepäck, Crew und Streckenfreigabe früher bereit sind. Das ist nicht planbar und in unseren Daten nicht belegt. Um 07:45 UTC wären es 20 Abflüge auf einmal.
+- Ein Abflug vor Plan setzt voraus, dass Passagiere, Gepäck, Crew und Streckenfreigabe früher bereit sind. Einzelne Flüge schaffen das: 19 % der Starts lagen mindestens 10 Minuten vor ihrer üblichen Zeit (43 Tage, geschätzt aus derselben Flugnummer an anderen Tagen). Gezielt für viele Flüge zugleich ist es nicht belegt. Um 07:45 UTC wären es 20 Abflüge auf einmal.
 - Landungen lassen sich ebenfalls kaum vorziehen, die Flugzeuge sind schon unterwegs.
 - Die genaue Uhrzeit eines Wechsels ist schwer vorherzusagen. Die angezeigte Spanne ist im Mittel 7 Stunden breit.
 - Über die Richtung entscheidet die DFS. Planungssysteme für den Bodenverkehr gibt es am Flughafen schon.
 
 **Was übrig bleibt:** die Vorhersage des Wechsels als Information, mit der erwarteten Wirkung (etwa 10 Minuten, etwa 4 Flüge). Ob das jemand im Betrieb braucht, ist noch offen.
 
-**Noch nicht untersucht:** ob anderes Wetter, etwa schlechte Sicht, Schnee, Gewitter oder starker Wind, deutlich mehr Verkehr kostet. Das ließe sich mit denselben Daten und derselben Methode messen.
+**Den Wechsel besser legen:** Auch das ist simuliert, siehe [Simulation Wechselzeitpunkt](simulation-wechselzeitpunkt.md). Eine realistische Regel spart beim Wechsel zurück auf 25 im Mittel 20 Minuten Verspätung für alle Flüge zusammen, im Median nur 7. Das trägt keinen eigenen Use Case.
+
+**Anderes Wetter, gleiche Methode:** Bei starkem Regen (ab 5 mm/h, 11 Tage) lag der Verkehr bei 80 % des Üblichen, bei Nebel unter 550 m bei 92 % (5 Tage). Frost, tiefe Wolken und mäßiger Wind kosteten kaum Verkehr. Für Schnee sind 4 Tage zu wenig, Januar und Februar fehlen.
+
+## Use Cases aus Sicht der Lufthansa
+
+Alle drei beantworten dieselbe Frage: Was weiß Lufthansa schon vor dem Abflug über Frankfurt? Es sind Vorschläge, noch nichts davon ist gebaut.
+
+**Gemeinsame Grundlage: die Anflugzeit hängt von der Richtung ab.** Gemessen sind die letzten 150 km bis zur Landung.
+
+| Anflug aus | Bei Richtung 25 | Bei Richtung 07 | Unterschied |
+|---|---|---|---|
+| Nordost und Ost | 19 min | 26 min | +6 bis +7 min |
+| Ostsüdost | 21 min | 26 min | +5 min |
+| Süden | 23 min | 24 min | +1 min |
+| Westen | 24 min | 19 min | −5 min |
+| Nordnordwest | 22 min | 21 min | −1 min |
+
+- **Lufthansa:** Bei 07 sind 54 % der Landungen mindestens 4 Minuten länger im Anflug und 14 % mindestens 4 Minuten kürzer. Im Mittel sind es 2,6 Minuten mehr.
+- **Was das Wissen bringt:** Ist die Richtung bekannt, sinkt der mittlere Fehler der Anflugzeit von 2,9 auf 1,9 Minuten. Mehr als 5 Minuten daneben liegen dann 4 % statt 13 % der Landungen. Gerechnet ist mit der tatsächlichen Richtung. Mit einer Vorhersage ist der Gewinn etwas kleiner.
+- **Vorhersage der Richtung:** bis 72 Stunden voraus in 93 bis 94 % der Stunden richtig, siehe [Ausblick](direction-outlook.md). An Tagen mit einem Wechsel ist sie unsicherer.
+
+### Briefing 1: Ankunft auf der Langstrecke
+
+> „Ankunft 11:40 Uhr: Richtung 07 zu 90 %. Anflug etwa 6 Minuten länger als bei 25.“ *(erfundenes Beispiel)*
+
+| | |
+|---|---|
+| **Problem** | Langstrecken werden 10 Stunden und mehr vor der Ankunft betankt. Ist die Landerichtung offen, nimmt man eher zu viel mit oder wird vom längeren Anflug überrascht. |
+| **Nutzer** | Flugplanung und Cockpit, bei der Vorbereitung vor dem Abflug |
+| **Was sie sehen** | Richtung zur Ankunftszeit mit Wahrscheinlichkeit, Anflugzeit für ihre Anflugseite, Hinweis auf einen möglichen Wechsel |
+| **Entscheidung** | Extra-Treibstoff gezielter wählen: weniger bei klarer Lage, bewusst mehr bei unsicherer. Die vorgeschriebene Reserve bleibt unberührt, das Cockpit entscheidet. |
+
+**Wo das Geld steckt:** Rund 4 % des zusätzlichen Treibstoffs werden je Flugstunde allein für das Mittragen verbrannt [1].
+
+| 500 kg weniger Extra-Treibstoff | Gespart |
+|---|---|
+| Flug von 10 Stunden | grob 200 kg |
+| Flug von 1 Stunde | grob 20 kg |
+
+Bei angenommenen 0,80 € je kg sind das etwa 160 € und 16 € je Flug. Die 500 kg und der Preis sind Rechenannahmen, keine Lufthansa-Zahlen.
+
+- **Vorhanden:** Richtungsvorhersage für 4 Tage, Anflugzeiten je Seite.
+- **Fehlt:** übliche Extra-Mengen für Frankfurt, der Anteil wegen der Landerichtung, eine Trennung nach Langstrecke.
+- **Risiko:** Die Planungssoftware berücksichtigt die Landerichtung vielleicht schon.
+- **Test:** An vergangenen Langstreckenflügen prüfen, ob unsere Vorhersage vom Abflugzeitpunkt die Anflugzeit besser trifft als die heutige Planung.
+
+### Briefing 2: Ankunftszeiten für Anschlüsse und Boden
+
+> „Ab 14 Uhr voraussichtlich 07. Flüge aus Osten kommen etwa 6 Minuten später, aus Westen etwa 5 früher. 4 Anschlüsse werden knapp.“ *(erfundenes Beispiel)*
+
+| | |
+|---|---|
+| **Problem** | Dreht die Richtung, verschieben sich Ankünfte je nach Anflugseite in entgegengesetzte Richtungen. Ein pauschaler Aufschlag passt für keine Seite. |
+| **Nutzer** | Leitstelle, Anschlussteam, Planung von Bodenpersonal und Positionen |
+| **Was sie sehen** | Eine Liste nur der Flüge, bei denen sich etwas ändert, mit neuer Ankunftszeit und knappen Anschlüssen |
+| **Entscheidung** | Anschlussflug kurz warten lassen, Umsteiger früh umbuchen oder begleiten, Personal und Position anpassen |
+
+**Wo das Geld steckt:** weniger verpasste Anschlüsse und weniger Leerlauf am Boden. Eine Verspätungsminute durch Verkehrsflussregelung kostet im europäischen Mittel rund 100 € [2]. Sparen lässt sich nur der Teil, den frühes Wissen wirklich vermeidet, nicht die längere Anflugzeit selbst.
+
+- **Vorhanden:** Richtungsvorhersage, Anflugzeiten je Seite, Live-Positionen, öffentlicher Flugplan.
+- **Fehlt:** Umsteiger je Flug, Mindestumsteigezeiten, geplante Positionen. Diese Daten hat nur Lufthansa.
+- **Risiko:** Ist der Flug schon in der Nähe, kennt das heutige System die Ankunftszeit selbst. Unser Vorteil liegt in den Stunden davor.
+- **Test:** An vergangenen Tagen vergleichen, wie gut Ankunftszeiten 2, 4 und 6 Stunden vorher mit und ohne Richtungsvorhersage stimmen.
+
+### Briefing 3: Start in Frankfurt
+
+> „Abflug 15:20 Uhr: Richtung 25 zu 85 %, Wind 240° mit 12 kt. Wechsel vorher unwahrscheinlich.“ *(erfundenes Beispiel)*
+
+| | |
+|---|---|
+| **Problem** | Startbahn und Wind bestimmen Startberechnung und Abflugroute. Ändern sie sich kurz vor dem Start, muss das Cockpit neu rechnen. |
+| **Nutzer** | Cockpit und Flugplanung, etwa 1 bis 6 Stunden vor dem Abflug |
+| **Was sie sehen** | Richtung und Wind zur Startzeit, Anteil der Starts je Bahn, Warnung bei möglichem Wechsel |
+| **Entscheidung** | Die wahrscheinliche Bahn und eine Ausweichbahn vorbereiten, die Wahl der Startleistung früher absichern |
+
+**Was wir gemessen haben:** Bei Richtung 25 starten 63 % der Lufthansa-Flüge auf der 18, bei 07 sind es 49 %. Die Richtung verändert also auch die Startbahn. Beim Rollen fanden wir kaum Unterschiede, messbar war aber nur etwa ein Drittel der Starts.
+
+**Wo das Geld steckt:** eher in weniger Aufwand und weniger Verzögerungen kurz vor dem Start als im Treibstoff. Einen Betrag können wir nicht belegen.
+
+- **Vorhanden:** Richtungs- und Windvorhersage bis 24 Stunden und länger.
+- **Fehlt:** die Bahn für den einzelnen Flug. Sie hängt auch von Abflugroute und Lotsen ab.
+- **Risiko:** kleinster Geldwert der drei. Startdaten aus unserer App dürfen keine zugelassene Berechnung ersetzen.
+- **Test:** Piloten fragen, wie oft sie wegen Bahn oder Wind neu rechnen und wie lange das dauert.
+
+### Vergleich und Reihenfolge
+
+| | Geldwert | Eigene Daten reichen | Neu für Lufthansa |
+|---|---|---|---|
+| **1. Langstrecke** | am besten rechenbar | für einen Test ja | unklar |
+| **2. Anschlüsse** | vermutlich am größten | nein, Umsteigerdaten nötig | unklar |
+| **3. Start** | klein | teilweise | unklar |
+
+**Vorschlag:** mit 1 beginnen und 2 als Ausbau planen. 3 passt als Zusatz in dieselbe Ansicht. Die Einordnung ist unsere Einschätzung, keine Messung.
+
+### Fragen an Lufthansa
+
+1. Mit welcher Landerichtung und Anflugzeit wird heute geplant?
+2. Wie viel Extra-Treibstoff nehmen Flüge nach Frankfurt mit, und wie oft wegen Wind oder Landerichtung?
+3. Wann vor dem Abflug steht die Treibstoffmenge fest?
+4. Wie viele Anschlüsse gehen verloren, weil Flüge 5 bis 10 Minuten später landen?
+5. Wie oft muss das Cockpit wegen einer anderen Bahn neu rechnen?
+
+### Was es schon gibt
+
+- **Lido** plant Routen unter anderem mit Wetterdaten [3]. Ob die Landerichtung in Frankfurt vorhergesagt wird, ist offen.
+- **OPSD** hilft, den Flugplan nach Störungen neu zu ordnen [4].
+- **Zürich:** Lufthansa und Google haben dort den Bise-Wind vorhergesagt, weil er die Kapazität senkt [5]. Für Frankfurt haben wir nichts Vergleichbares gefunden.
+
+### Grundlage der Zahlen
+
+- 43 Tage zwischen dem 2. April und 22. Dezember 2026, ohne Streik-, Feier- und zwei Unwettertage. Die Messung läuft noch, die Werte können sich leicht ändern.
+- Nur Flüge mit mindestens 3 Stunden Abstand zu einem Wechsel. Lufthansa heißt: Funkrufname DLH, etwa 290 Landungen am Tag.
+- „Anflug aus“ ist die Seite, von der das Flugzeug bei 150 km kommt, nicht das Startland.
+- Die Fehlerwerte sind an Tagen geprüft, die nicht in die Anflugzeiten eingingen. „Unbekannt“ heißt: Mittelwert aus beiden Richtungen.
+- Jahreszeit und Verkehrsmenge sind nicht getrennt.
 
 ## Methode
 
@@ -77,7 +193,7 @@ Das sind Minuten für alle Flüge zusammen. Sie sind gerechnet, nicht gemessen.
 ## Grenzen
 
 - Gemessen ist der geflogene Verkehr, nicht die mögliche Kapazität.
-- Verspätungen einzelner Flüge sind nicht enthalten. Dafür fehlen Soll- und Ist-Zeiten.
+- Verspätungen einzelner Flüge durch einen Wechsel sind nicht enthalten. Diese Messung läuft noch.
 - Die 104 Flüge je Stunde nannte Fraport im Sommer 2023. Ein neuerer Wert ist nicht gefunden. Gemessen wurden mehr als 100 nur in etwa 1 von 100 Stunden.
 - Der Wechsel kann mit Wetter zusammenfallen, das selbst Verkehr kostet. Das ist nicht getrennt.
 
@@ -88,3 +204,9 @@ Das sind Minuten für alle Flüge zusammen. Sie sind gerechnet, nicht gemessen.
 - 104 Flüge je Stunde: https://www.fraport.com/en/business-areas/operations/operations-summer-2023.html
 - Flugplan: https://www.frankfurt-airport.com
 - Zum Ansehen und Durchspielen: Canvas, Seite „Ops-Konsole“, „Kapazität · Richtungswechsel“
+- [1] Mittragen von Treibstoff: https://www.eurocontrol.int/sites/default/files/publication/files/european-airline-delay-cost-reference-values-final-report-4-1.pdf
+- [2] Kosten einer Verspätungsminute: https://ansperformance.eu/economics/cba/standard-inputs/latest/chapters/cost_of_delay.html
+- [3] Lido: https://www.lhsystems.com/solutions/operations-control-center/lido-flight-4d
+- [4] OPSD: https://pubsonline.informs.org/doi/10.1287/inte.2025.0296
+- [5] Zürich: https://cloud.google.com/blog/products/ai-machine-learning/how-lufthansa-reduce-flight-delays-with-google-cloud-ml
+- Die Quellen [1] bis [5] kennen wir nur aus Suchauszügen, nicht im Volltext.
