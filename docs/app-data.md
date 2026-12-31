@@ -413,3 +413,13 @@ Requested by Philipp: more than the 24 hours shown so far, and a more readable p
 ## Update: measured wind corrects the next hours (31 Dec 2026)
 
 `outlook.measured_until` is the last station reading used to correct the next hours, `null` without recent readings. `tailwind_25_kt`, both ranges and `chance_07` include the correction; the range is narrow at first and widens over about 12 hours. The run before is corrected with the same readings, so `shift` still shows the weather model only. Method and test: `docs/direction-outlook.md`.
+
+## Update: earlier forecast over the measured wind in the 24-hour view (31 Dec 2026)
+
+`GET /api/direction-change`, additive:
+
+- `change.hours[]` now starts 6 hours before the current one (was 4). Past hours have `earlier` (`tailwind_kt`, `low_kt`, `high_kt`): the forecast as it stood at `change.earlier.forecast_at`, 6 hours before the current hour. It is `null` from the current hour on, where `forecast` begins.
+- `change.earlier`: `forecast_at`, `run`, `hours` compared, `off_kt` (mean absolute difference to the measured tailwind), `inside` (hours within the range). `null` if the run could not be read; the console then says so and shows the measurements alone.
+- Method: the ICON-D2 run that was the newest one published by then (publication time from the archive), corrected only with station readings that had arrived by then (20 minutes delay), same model and error paths as the live forecast.
+- Source: native ICON-D2 runs in Open-Meteo's open data on AWS (CC BY 4.0), same grid point as the live forecast, read with `omfiles`. Not the Single Runs API, which answered HTTP 429 in a test. Checked at most every 10 minutes, downloaded once per run. State in `sources.earlier`.
+- Console: past hours have a darker background and the word "Past", the earlier forecast is grey, the measured wind green.

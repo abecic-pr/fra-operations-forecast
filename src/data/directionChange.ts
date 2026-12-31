@@ -2,8 +2,8 @@ import type { Direction } from './ground';
 
 /** /api/direction-change (direction-change-0.1): when the operating direction is likely to change, and the wind behind it. */
 type Wind = { wind_speed_kt: number; wind_from_deg_true: number; tailwind_kt: number };
-export type ChangeHour = { from: string; operating: boolean; measured: Wind | null; forecast: (Wind & { low_kt: number; high_kt: number; ensemble_kt?: number[] | null }) | null; change_probability: number | null };
-export type ChangeForecast = { to: Direction; probability: number; alert: boolean; from: string; middle: string; until: string; tipping_point_kt: number | null; ensemble?: { runs: number; to_change: number } | null; hours: ChangeHour[] };
+export type ChangeHour = { from: string; operating: boolean; measured: Wind | null; /** past hours only: the forecast as it stood at `ChangeForecast.earlier.forecast_at` */ earlier?: { tailwind_kt: number; low_kt: number; high_kt: number } | null; forecast: (Wind & { low_kt: number; high_kt: number; ensemble_kt?: number[] | null }) | null; change_probability: number | null };
+export type ChangeForecast = { to: Direction; probability: number; alert: boolean; from: string; middle: string; until: string; tipping_point_kt: number | null; ensemble?: { runs: number; to_change: number } | null; earlier?: { forecast_at: string; run: string; hours: number; off_kt: number | null; inside: number } | null; hours: ChangeHour[] };
 /** 4-day outlook from ECMWF: chance per hour that 07 is in use, and the tailwind on 25 with the ranges that held 5 and 8 of 10 hours in the test. They widen where the 51 ensemble runs lie apart. */
 export type OutlookHour = { from: string; operating: boolean; chance_07: number | null; tailwind_25_kt: number; range_80_kt: [number, number]; range_50_kt: [number, number]; previous_chance_07?: number | null; /** only when looking back */ measured_25_kt?: number | null; used?: Direction | null };
 /** `shift`: the hour that moved most since the run before, only if it moved more than 9 of 10 hours did in the test. */

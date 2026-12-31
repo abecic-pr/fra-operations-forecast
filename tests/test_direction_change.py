@@ -142,12 +142,30 @@ class Outlook(unittest.TestCase):
             with self.assertRaises(ValueError):
                 O.fetch(None)
 
+    def test_earlier_run_is_the_newest_published_by_then(self):
+        then, asked = NOW // 3600 * 3600 - D.PAST_H * 3600, []  # 02:00
+        published = {"2026/12/22/0000Z": "2026-12-22T02:30:00Z", "2026/12/21/2100Z": "2026-12-21T22:12:00Z"}
+
+        def meta(path):
+            asked.append(path)
+            return {"created_at": next(at for name, at in published.items() if name in path)}
+        with patch.object(O, "_json", side_effect=meta), patch.object(D, "read_archived", return_value=steady(5, 70)) as read:
+            found = D.fetch_earlier(NOW)
+            self.assertEqual((found["run"], found["published"]), ("2026-12-21T21:00:00Z", "2026-12-21T22:12:00Z"))
+            self.assertIn("2026/12/21/2100Z", read.call_args.args[0])
+            asked.clear()
+            self.assertIs(D.fetch_earlier(NOW, found), found)
+            self.assertEqual((len(asked), read.call_count), (1, 1))
+            read.side_effect = RuntimeError("Decoder error")
+            with self.assertRaises(ValueError):
+                D.fetch_earlier(NOW)
+
 
 class Snapshot(unittest.TestCase):
     OPS = {"reported": {"operating_direction": "25", "since": "2026-12-21T05:00:00Z"}, "observed": {"direction": "25"}}
 
     def setUp(self):
-        for store, key, empty in ((D._wind, "series", None), (D._ensemble, "members", None), (D._station, "rows", []), (D._outlook, "run", None), (D._spread, "run", None), (D._before, "run", None)):
+        for store, key, empty in ((D._wind, "series", None), (D._ensemble, "members", None), (D._station, "rows", []), (D._outlook, "run", None), (D._spread, "run", None), (D._before, "run", None), (D._earlier, "run", None)):
             store.update({"at": None, "tried": None, "error": None, key: empty})
         offline = patch("fra_forecast.direction_outlook.fetch", side_effect=OSError("outlook offline"))
         self.outlook = offline.start()
@@ -158,6 +176,9 @@ class Snapshot(unittest.TestCase):
         before = patch("fra_forecast.direction_outlook.fetch_previous", side_effect=OSError("archive offline"))
         before.start()
         self.addCleanup(before.stop)
+        earlier = patch("fra_forecast.direction_change.fetch_earlier", side_effect=OSError("archive offline"))
+        earlier.start()
+        self.addCleanup(earlier.stop)
 
     def client(self, speed=8, wind_from=70, fail=False, lat=D.GRID_POINT[0], ensemble=None):
         class Fake:
@@ -249,6 +270,22 @@ class Snapshot(unittest.TestCase):
             hours = {h["from"]: h["measured"] for h in D.build(steady(5, 70), station, direction, NOW)["hours"]}
             self.assertAlmostEqual(hours[D.iso(base - 3600)]["tailwind_kt"], sign * 10)
             self.assertIsNone(hours[D.iso(base - 7200)])
+
+    def test_past_hours_carry_the_forecast_of_that_time_only(self):
+        base = NOW // 3600 * 3600
+        then = base - D.PAST_H * 3600
+        run = {"run": D.iso(then - 3 * 3600), "published": D.iso(then - 1800), "series": steady(5, 70, then - 3 * 3600)}
+        early = [(then - 600 * k, 5.0, 70.0) for k in range(2, 8)]
+        late = [(then + 600 * k, 20.0, 250.0) for k in range(37)]
+        out = D.build(steady(5, 250), early + late, "25", NOW, earlier=run)
+        old = [h["earlier"] for h in out["hours"]]
+        self.assertTrue(all(old[:D.PAST_H]) and not any(old[D.PAST_H:]))
+        self.assertTrue(all(h["forecast"] is None for h in out["hours"][:D.PAST_H]))
+        self.assertEqual(old, [h["earlier"] for h in D.build(steady(5, 250), early, "25", NOW, earlier=run)["hours"]])  # later readings leave it as it was
+        self.assertGreater(old[0]["tailwind_kt"], 0)
+        self.assertEqual((out["earlier"]["hours"], out["earlier"]["inside"]), (D.PAST_H, 0))
+        self.assertGreater(out["earlier"]["off_kt"], 20)
+        self.assertIsNone(D.build(steady(5, 250), early, "25", NOW, earlier={**run, "published": D.iso(then + 60)})["earlier"])
 
     def test_tipping_point_is_higher_for_25(self):
         self.assertGreater(D.tipping_point(D.load(), "25"), D.tipping_point(D.load(), "07") + 1)
