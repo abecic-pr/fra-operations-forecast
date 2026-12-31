@@ -401,3 +401,11 @@ Requested by Philipp: more than the 24 hours shown so far, and a more readable p
 - **Accuracy** at the foot of the chart: share of hours with the right direction in the test, for day 1 and day 4. Method and test: `docs/direction-outlook.md`.
 - **"Chance of 07" (or 25), hour by hour:** the curve behind the one number in each day's block, amber from 30 %. No curve during the night closure.
 - **Compared with the run before:** `outlook.previous` has its `run` and `shift` (`from`, `chance_07`, `previous_chance_07`; `null` if no hour moved unusually), each hour has `previous_chance_07` (`null` in the last 6 hours, which the older run does not cover). `outlook.previous` is `null` if that run or its ensemble is missing; `sources.outlook_previous` then names the error. The older run is read from the archive, so no storage of our own is needed.
+
+## Update: look back (31 Dec 2026)
+
+`GET /api/direction-past/YYYY-MM-DD` (`direction-past-0.1`), days from 1 Dec 2026 on; 400 for other days, 503 with `error` if an archive cannot be read or the direction of that day is unknown.
+
+- `forecast_at` (09:00 UTC of that day), `direction` (in use then), `outlook` as in `/api/direction-change` without `previous`; each hour also has `measured_25_kt` (tailwind on 25, `null` while missing or not over) and `used` (`07`, `25` or `null`).
+- `score`: `wind_hours`, `wind_off_kt`, `inside_80`, `direction_hours`, `direction_right`, hours of operation only.
+- In the console: "Look back" beside "24 hours" and "4 days". Green is measured in every chart, white is forecast. Method: `docs/direction-outlook.md`.

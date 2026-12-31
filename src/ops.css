@@ -182,7 +182,7 @@
 .ops-meteo-hour em{left:0;top:6px;font-style:normal;color:#a3abb6;white-space:nowrap}
 .ops-meteo-hour svg{left:50%;top:25px;width:28px;height:28px;margin-left:-14px;fill:none;stroke:currentColor;stroke-width:1.5}
 .ops-meteo-hour b{left:0;right:0;top:56px;font-weight:400}
-.ops-meteo-hour s{left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#eef0f3}
+.ops-meteo-hour s{left:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#4cc38a}
 .ops-meteo-hour u{left:16%;right:16%;bottom:32px}
 .ops-meteo-hour q{left:0;right:0;quotes:none}
 .ops-meteo-od{top:calc(236px + var(--grow,0px));height:18px;box-sizing:border-box;padding:0 6px;line-height:18px;overflow:hidden;white-space:nowrap}
@@ -204,3 +204,9 @@
 .ops-outlook-dot{width:8px;height:8px;margin:-4px;border-radius:50%;background:#eef0f3}
 .ops-outlook-peak{transform:translateX(-50%);white-space:nowrap;background:#15181ccc;padding:0 4px}.ops-outlook-peak.is-left{transform:translateX(-100%)}.ops-outlook-peak.is-right{transform:none}
 @media (max-width:1320px){.ops-outlook-hour em.is-minor{display:none}.ops-meteo-hour.is-odd b,.ops-meteo-hour.is-odd svg{display:none}}
+.ops-period,.ops-day{display:flex;align-items:center}.ops-period{gap:16px}.ops-day{gap:4px}
+.ops .ops-day button{width:28px;height:28px;border-radius:5px;background:#22272d;font-size:16px;line-height:1;text-align:center}.ops .ops-day button:hover:enabled{background:#2f363f}.ops .ops-day button:disabled{opacity:.35;cursor:default}
+.ops-day input{height:28px;box-sizing:border-box;padding:0 8px;border:0;border-radius:5px;background:#22272d;color:#eef0f3;font:inherit;color-scheme:dark}.ops-day input:focus-visible{outline:2px solid #5b9cf5}
+.ops-past-score{margin:0;height:34px;box-sizing:border-box;padding:4px 24px 0;font-size:14px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c3c9d1}.ops-past-score b{font-weight:600;color:#eef0f3}
+.ops-past-wait{padding:16px 24px;min-height:240px}.ops .ops-past-wait button{margin-left:8px;text-decoration:underline;text-underline-offset:3px}
+.ops-outlook-flown{top:81px;height:18px;box-sizing:border-box;padding:0 8px;line-height:16px;box-shadow:inset 0 -3px #4cc38a;border-right:3px solid #15181c;color:#4cc38a;font-weight:600;overflow:hidden}

@@ -11,7 +11,7 @@ export type Sample = { t: string; ws: number; wd: number | null; gust: number | 
 export type Geometry = { runways: { ref: Ref; line: [number, number][] }[]; piers: { name: string; lat: number; lon: number }[] };
 
 export const REFS: Ref[] = ['07L/25R', '07C/25C', '07R/25L', '18'];
-export const TEXT = '#eef0f3', BLUE = '#8fbcff', RED = '#ee7a7a', AMBER = '#f0a848', MUTED = '#a3abb6';
+export const TEXT = '#eef0f3', BLUE = '#8fbcff', RED = '#ee7a7a', AMBER = '#f0a848', MUTED = '#a3abb6', GREEN = '#4cc38a';
 export const PLANE = 'M0 -11 L2 -3 L10 2 L10 4 L2 2 L1.5 7 L4 9.5 L4 11 L0 10 L-4 11 L-4 9.5 L-1.5 7 L-2 2 L-10 4 L-10 2 L-2 -3 Z';
 export const p2 = (n: number) => String(n).padStart(2, '0');
 export const hm = (t: string | number) => { const d = new Date(t); return `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };

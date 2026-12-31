@@ -5,7 +5,7 @@ type Wind = { wind_speed_kt: number; wind_from_deg_true: number; tailwind_kt: nu
 export type ChangeHour = { from: string; operating: boolean; measured: Wind | null; forecast: (Wind & { low_kt: number; high_kt: number; ensemble_kt?: number[] | null }) | null; change_probability: number | null };
 export type ChangeForecast = { to: Direction; probability: number; alert: boolean; from: string; middle: string; until: string; tipping_point_kt: number | null; ensemble?: { runs: number; to_change: number } | null; hours: ChangeHour[] };
 /** 4-day outlook from ECMWF: chance per hour that 07 is in use, and the tailwind on 25 with the ranges that held 5 and 8 of 10 hours in the test. They widen where the 51 ensemble runs lie apart. */
-export type OutlookHour = { from: string; operating: boolean; chance_07: number | null; tailwind_25_kt: number; range_80_kt: [number, number]; range_50_kt: [number, number]; previous_chance_07?: number | null };
+export type OutlookHour = { from: string; operating: boolean; chance_07: number | null; tailwind_25_kt: number; range_80_kt: [number, number]; range_50_kt: [number, number]; previous_chance_07?: number | null; /** only when looking back */ measured_25_kt?: number | null; used?: Direction | null };
 /** `shift`: the hour that moved most since the run before, only if it moved more than 9 of 10 hours did in the test. */
 export type OutlookPrevious = { run: string; shift: { from: string; chance_07: number; previous_chance_07: number } | null };
 export type Outlook = { previous?: OutlookPrevious | null; run: string; published_at: string; ensemble_run: string | null; hours: OutlookHour[]; tested: { day: number; right: number }[] };

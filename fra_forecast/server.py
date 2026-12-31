@@ -1,6 +1,7 @@
 """Local JSON API and an allowlisted presentation page; no directory listing."""
 
 from collections import deque
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -129,6 +130,16 @@ def make_handler(data_dir, *, origin_scheme="http", refresh_after_seconds=None, 
                 from . import aircraft, direction_change, operations_live
                 live = operations_live.snapshot(data_dir, unh_fetch, aircraft.snapshot(data_dir, aircraft_fetch, max_age=15))
                 return self.send_json(200, direction_change.snapshot(data_dir, live))
+            if urlsplit(self.path).path.startswith("/api/direction-past/"):  # the day is part of the path, as the hosted route drops the query
+                from . import direction_past, operations_live
+                reported, _ = operations_live.reported_direction(data_dir, unh_fetch, datetime.now(timezone.utc))
+                try:
+                    return self.send_json(200, direction_past.snapshot(data_dir, urlsplit(self.path).path.rsplit("/", 1)[1], {"reported": reported}))
+                except LookupError as exc:
+                    return self.send_json(400, {"error": str(exc)})
+                except (OSError, ValueError, KeyError) as exc:
+                    self.log_error("Look back failed: %s", exc)
+                    return self.send_json(503, {"error": str(exc)[:200] if isinstance(exc, ValueError) else "Archive not reachable right now"})
             if urlsplit(self.path).path == '/api/weather-bot/status':
                 return self.send_json(200, weather_bot.status())
             if urlsplit(self.path).path == '/api/weather-bot/preview':

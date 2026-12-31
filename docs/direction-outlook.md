@@ -70,6 +70,15 @@ The model in use (fit on November) reached 96, 97, 97 and 93 % right hours in De
 
 Rebuild with `scripts/direction_outlook_model.py` (`ensemble`, `spread`).
 
+## Look back
+
+`fra_forecast/direction_past.py` rebuilds the outlook of a past day as it stood at 09:00 UTC, from the ECMWF runs published by then, and puts the measured wind (DWD station 1420, hourly mean of at least 4 checked readings) and the direction in use beside it. Nothing is stored: runs and measurements are read from their archives on request.
+
+- Days start on 1 December 2026, because the model learned from November.
+- The direction in use comes from recorded movements until 25 December 2026 (`fra_forecast/models/direction-log.json`), then from the reported direction since it holds. After the next two changes there will be days in between that nobody recorded; they are refused, or shown without the direction, rather than guessed. A lasting record needs storage.
+- "Wind off by" is the mean absolute error, "inside the band" counts hours in the range for 8 of 10, "direction right" takes 50 % as the border. All three count hours of operation only.
+- The 24-hour change forecast has no look back.
+
 ## Limits
 
 - One autumn and winter, 34 training days. Hours of one day and overlapping runs are not independent, so the 15,210 test hours are far fewer independent cases. Spring and summer are untested.
