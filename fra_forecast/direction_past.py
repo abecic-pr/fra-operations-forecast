@@ -18,7 +18,8 @@ FIRST_DAY, AT_HOUR = "2026-12-01", 9  # by 09 UTC the 00 UTC runs are out
 LOG = Path(__file__).with_name("models") / "direction-log.json"
 MEASURED_KEEP_S = 600
 _lock = threading.Lock()
-_runs, _measured = {}, {"at": None, "hours": {}}
+_runs, _measured = {}, {"at": None, "hours": {}, "rows": []}
+STATION_DELAY_S = 1200  # readings reach the open data server 10 to 20 minutes later
 
 
 def newest(base, every_h, read, moment, keep_s):
@@ -50,13 +51,14 @@ def fetch_runs(moment):
 
 
 def fetch_measured(client, now):
-    """{hour start: mean tailwind on 25 in kt} at DWD station 1420, for hours with at least 4 of 6 checked readings."""
+    """({hour start: mean tailwind on 25 in kt}, [(time, kt, degrees)]) at DWD station 1420; an hour needs at least 4 of 6 checked readings."""
     from .sources import dwd_observations
-    rows, hours = dwd_observations(client, datetime.fromisoformat(FIRST_DAY).replace(tzinfo=timezone.utc), datetime.fromtimestamp(now, timezone.utc) + timedelta(minutes=1)), {}
-    for r in rows:
-        if r.get("wind_speed_kt") is not None and r.get("wind_from_deg_true") is not None and str(r.get("wind_quality_code")) in {"2", "3"}:
-            hours.setdefault((_unix(r["valid_time"]) - 1) // HOUR * HOUR, []).append(tailwind(r["wind_speed_kt"], r["wind_from_deg_true"]))  # a reading covers the 10 minutes before it
-    return {t: sum(w) / len(w) for t, w in hours.items() if len(w) >= 4}
+    found, hours = dwd_observations(client, datetime.fromisoformat(FIRST_DAY).replace(tzinfo=timezone.utc), datetime.fromtimestamp(now, timezone.utc) + timedelta(minutes=1)), {}
+    rows = [(_unix(r["valid_time"]), r["wind_speed_kt"], r["wind_from_deg_true"]) for r in found
+            if r.get("wind_speed_kt") is not None and r.get("wind_from_deg_true") is not None and str(r.get("wind_quality_code")) in {"2", "3"}]
+    for t, speed, side in rows:
+        hours.setdefault((t - 1) // HOUR * HOUR, []).append(tailwind(speed, side))  # a reading covers the 10 minutes before it
+    return {t: sum(w) / len(w) for t, w in hours.items() if len(w) >= 4}, rows
 
 
 def direction_at(t, reported=None, log=None):
@@ -78,11 +80,11 @@ def score(hours):
             "direction_hours": len(flown), "direction_right": sum((h["chance_07"] >= .5) == (h["used"] == "07") for h in flown)}
 
 
-def compose(single, ensemble, measured, reported, moment, now):
+def compose(single, ensemble, measured, reported, moment, now, station=()):
     direction = direction_at(moment, reported)
     if not direction:
         raise ValueError("The direction in use on that day was not recorded")
-    o = outlook.build(single, direction, moment, ensemble)
+    o = outlook.build(single, direction, moment, ensemble, [r for r in station if moment - 3 * HOUR < r[0] <= moment - STATION_DELAY_S])
     if not o:
         raise ValueError("No forecast for that day")
     for h in o["hours"]:
@@ -107,11 +109,12 @@ def snapshot(data_dir, date, operations, now=None, client=None):
         if runs[0]:
             _runs[date] = runs
         if _measured["at"] is None or now - _measured["at"] >= MEASURED_KEEP_S:
-            _measured.update(hours=fetch_measured(client or SourceClient(data_dir, timeout=10, attempts=1), now), at=now)
-        (single, ensemble), measured = runs, _measured["hours"]
+            hours, rows = fetch_measured(client or SourceClient(data_dir, timeout=10, attempts=1), now)
+            _measured.update(hours=hours, rows=rows, at=now)
+        (single, ensemble), measured, station = runs, _measured["hours"], _measured["rows"]
     if not single:
         raise ValueError("No ECMWF run in the archive for that day")
     return {"schema_version": "direction-past-0.1", "generated_at": iso(now), "date": date, "forecast_at": iso(moment), "first_day": FIRST_DAY,
-            **compose(single, ensemble, measured, operations.get("reported"), moment, now),
+            **compose(single, ensemble, measured, operations.get("reported"), moment, now, station),
             "sources": {"forecast": "ECMWF IFS and ECMWF ensemble through Open-Meteo on AWS, runs published by forecast_at", "measured_wind": "DWD station 1420, 10-minute mean, hourly average",
                         "used": "adsb.lol movements (ODbL 1.0) until 25 Dec 2026, then the direction reported by UNH (DFS)"}}

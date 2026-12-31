@@ -70,9 +70,28 @@ The model in use (fit on November) reached 96, 97, 97 and 93 % right hours in De
 
 Rebuild with `scripts/direction_outlook_model.py` (`ensemble`, `spread`).
 
+## The next hours (v2.1, 31 Dec 2026)
+
+Up to v2 the band was as wide for the next hour as for the hour in 20 hours. For that forecast it was true: the ECMWF wind misses the station by 2.3 kt at either distance, because it does not know what is being measured. Now the miss over the last hour of readings (at least 4, the last one at most 90 minutes old) corrects the hours ahead by the share `0.83 * exp(-k / 4.2 h)`, and the band narrows by `sqrt(1 - share²)`. The corrected wind also enters the chance.
+
+Fitted on November, scored on December (every hour as a start, 24 h a day):
+
+| Hours ahead | Error before | Error now | Inside the band (80 % claimed) |
+| --- | --- | --- | --- |
+| under 1 | 2.3 kt | 1.3 kt | 77 % |
+| 1 to 2 | 2.3 kt | 1.7 kt | 78 % |
+| 2 to 3 | 2.3 kt | 1.9 kt | 75 % |
+| 3 to 6 | 2.3 kt | 2.1 kt | 76 % |
+| 6 to 12 | 2.2 kt | 2.2 kt | 77 % |
+| 12 to 24 | 2.3 kt | 2.2 kt | 78 % |
+
+Fitted on December and scored on November, the gain has the same size (first hour 2.1 to 1.2 kt) and 80 to 84 % are inside the band. The Brier score of the chance in December falls from .038 to .031 in the first hour, .040 to .034 in hours 2 and 3 and .042 to .039 in hours 4 to 6; beyond 12 hours nothing changes. Putting the measured wind into the 6-hour mean as well made the first hours worse and was left out; that choice was made on December itself. This test takes readings up to the start hour. With readings 20 minutes old, as in operation, the first hour of December still has 76 % inside a band of ±1.6 kt (before: 73 % inside ±2.5 kt). It varies with the time of day: over the first 6 hours 71 % for starts at 09 UTC, 91 % at 06 UTC. Without recent readings the forecast is that of v2. The table by day above was made without the correction.
+
+Rebuild with `scripts/direction_outlook_model.py near`, after `spread`.
+
 ## Look back
 
-`fra_forecast/direction_past.py` rebuilds the outlook of a past day as it stood at 09:00 UTC, from the ECMWF runs published by then, and puts the measured wind (DWD station 1420, hourly mean of at least 4 checked readings) and the direction in use beside it. Nothing is stored: runs and measurements are read from their archives on request.
+`fra_forecast/direction_past.py` rebuilds the outlook of a past day as it stood at 09:00 UTC, from the ECMWF runs published by then, and puts the measured wind (DWD station 1420, hourly mean of at least 4 checked readings; the correction of the next hours uses readings up to 08:40 only, as they reach the server later) and the direction in use beside it. Nothing is stored: runs and measurements are read from their archives on request.
 
 - Days start on 1 December 2026, because the model learned from November.
 - The direction in use comes from recorded movements until 25 December 2026 (`fra_forecast/models/direction-log.json`), then from the reported direction since it holds. After the next two changes there will be days in between that nobody recorded; they are refused, or shown without the direction, rather than guessed. A lasting record needs storage.

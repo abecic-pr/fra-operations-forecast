@@ -2,7 +2,8 @@
 
 ECMWF wind is mapped to the airport station. A logistic model then gives the chance that 07 is in use in an hour, from that wind,
 the direction in use when the run came out and how far the 51 runs of the ECMWF ensemble lie apart in that hour: the further apart,
-the closer the chance moves to 50 % and the wider the wind range. Without the ensemble an earlier model takes over that knows the
+the closer the chance moves to 50 % and the wider the wind range. The wind measured in the last hour corrects the next hours, where it
+also narrows the range; this fades within half a day. Without the ensemble an earlier model takes over that knows the
 lead time only. It is an outlook and raises no alert: the tested warning for the next 24 hours stays in direction_change.py.
 
 Built and evaluated by scripts/direction_outlook_model.py, limits in docs/direction-outlook.md.
@@ -26,7 +27,7 @@ CELL = 560, 754  # 50.00 N, 8.50 E in the 0.25 degree grid
 ENSEMBLE = "data_run/ecmwf_ifs_europe_ensemble/"  # hourly, 9 km, 51 runs; 00 and 06 UTC only
 ENSEMBLE_GRID, ENSEMBLE_CELL = (1, 157257, 51), 67435  # O1280 grid, rows from north to south: 50.02 N, 8.64 E, 5 km from the airport
 KT, HORIZON_H, KEEP_S, KEEP_ENSEMBLE_S = 1.943844, 96, 14 * HOUR, 26 * HOUR
-RUN_EVERY_S = 6 * HOUR
+RUN_EVERY_S, MEASURED_KEEP_S = 6 * HOUR, 1.5 * HOUR
 
 
 @lru_cache(maxsize=2)
@@ -172,35 +173,50 @@ def judge(model, now, before, spread_kt, lead_h, direction):
     return (intercept + wind * now + wind6 * before) / math.sqrt(1 + (soft * spread_kt) ** 2) + held * (1 if direction == "07" else -1) * math.exp(-lead_h / 24)
 
 
-def build(run, direction, now, ensemble=None):
-    """Hours from now to 96 h after publication. `direction` is the one in use now; tailwinds are for 25."""
+def miss(model, mixed, station, now):
+    """How far the forecast is off right now: (measured minus forecast tailwind in kt over the last hour of readings, time of the last one), or None."""
+    past = [(t, tailwind(speed, side)) for t, speed, side in station or [] if t <= now]
+    latest = max((t for t, _ in past), default=0)
+    pairs = [(w, mixed[hour][0]) for t, w in past if t > latest - HOUR for hour in [(t - 1) // HOUR * HOUR] if hour in mixed]  # a reading covers the 10 minutes before it
+    if now - latest > MEASURED_KEEP_S or len(pairs) < 4:
+        return None
+    slope, offset = model["calibration"]
+    return fmean(w - slope * f - offset for w, f in pairs), latest
+
+
+def build(run, direction, now, ensemble=None, station=None):
+    """Hours from now to 96 h after publication. `direction` is the one in use now, `station` the latest [(time, kt, degrees)]; tailwinds are for 25."""
     wind, published, out = hourly(run), _unix(run["published"]), []
     hours = [t for t in sorted(wind) if t + HOUR > now and (t - published) / HOUR < HORIZON_H]
     mixed = blend(wind, ensemble["hours"]) if ensemble else {}
     with_spread = bool(hours) and all(t in mixed for t in hours)  # one model for the whole chart, so that no step appears in it
     model = load() if with_spread else load(WITHOUT_ENSEMBLE)
     slope, offset = model["calibration"]
+    off = miss(model, mixed, station, now) if with_spread else None
     for t in hours:
         lead = max(0.0, (t - published) / HOUR)
         if with_spread:
-            middle, z = slope * mixed[t][0] + offset, judge(model, *mixed[t], lead, direction)
-            scale = math.hypot(model["error_kt"][0], model["error_kt"][1] * mixed[t][2])
+            wind_now, before, apart = mixed[t]
+            weight = model["nowcast"]["weight"] * math.exp(-max(0.0, t - off[1]) / HOUR / model["nowcast"]["hours"]) if off else 0.0  # how much of the present miss is still there
+            wind_now += weight * off[0] / slope if off else 0.0
+            middle, z = slope * wind_now + offset, judge(model, wind_now, before, apart, lead, direction)
+            scale = math.hypot(model["error_kt"][0], model["error_kt"][1] * apart) * math.sqrt(1 - weight ** 2)
         else:
             middle, scale = slope * wind[t] + offset, model["error_kt"][0] + model["error_kt"][1] * lead / HORIZON_H
             z = model["intercept"] + sum(c * v for c, v in zip(model["coefficients"], features(wind, t, lead, direction)))
         low80, low50, high50, high80 = (round(middle + scale * q, 1) for q in model["error_quantiles"])
         out.append({"from": iso(t), "operating": operating(t), "chance_07": round(1 / (1 + math.exp(-max(-60, min(60, z)))), 3) if operating(t) else None,
                     "tailwind_25_kt": round(middle, 1), "range_80_kt": [low80, high80], "range_50_kt": [low50, high50], "lead_day": min(4, int(lead // 24) + 1)})
-    return {"run": run["run"], "published_at": run["published"], "ensemble_run": ensemble["run"] if with_spread else None, "model": model["version"], "horizon_hours": HORIZON_H,
+    return {"run": run["run"], "published_at": run["published"], "ensemble_run": ensemble["run"] if with_spread else None, "measured_until": iso(off[1]) if off else None, "model": model["version"], "horizon_hours": HORIZON_H,
             "hours": out, "tested": model["evaluation"]["by_day"]} if out else None
 
 
-def compare(outlook, previous, direction, now):
+def compare(outlook, previous, direction, now, station=None):
     """Adds the chance of the run before to every hour, and as `shift` the hour that moved most, if only 1 run in 5 moves any hour that far."""
     outlook["previous"] = None
     if not previous or _unix(outlook["run"]) - _unix(previous["run"]) != RUN_EVERY_S:
         return outlook
-    old = build(previous["single"], direction, now, previous["ensemble"])  # same direction in use: only the weather moves the chance
+    old = build(previous["single"], direction, now, previous["ensemble"], station)  # same direction and measurements: only the weather moves the chance
     if not old or old["model"] != outlook["model"] or not outlook["ensemble_run"]:
         return outlook
     tested = load()["evaluation"]

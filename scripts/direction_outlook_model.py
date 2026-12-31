@@ -5,6 +5,7 @@ Needs numpy, scikit-learn, scipy and omfiles.
   python3 scripts/direction_outlook_model.py train WORK                 v1, lead time only: fits on targets before 1 Nov, scores runs from 1 Nov 2026
   python3 scripts/direction_outlook_model.py ensemble WORK 2026-10-31 61  archived ensemble runs, 2 a day; the archive starts on 31 Oct 2026
   python3 scripts/direction_outlook_model.py spread WORK                v2, with the spread: fits on November, scores December, and the other way round
+  python3 scripts/direction_outlook_model.py near WORK                  after spread: how long the present miss lasts, fitted on November, scored on December, and the other way round
 
 WORK holds the movement days and the DWD wind of scripts/direction_change_model.py.
 """
@@ -165,6 +166,51 @@ def spread(work):
     print(json.dumps(json.loads(O.MODEL.read_text())))
 
 
+def near(work):
+    """How much of the forecast's miss over the last hour is still there k hours later: weight * exp(-k / hours)."""
+    from scipy.optimize import minimize
+    m, obs = json.loads(O.MODEL.read_text()), {}
+    for line in next(work.glob("**/produkt_zehn_min_ff_*_01420.txt")).read_text().splitlines()[1:]:
+        p = [x.strip() for x in line.split(";")]
+        if p[1] >= "202610" and float(p[3]) >= 0 and float(p[4]) >= 0:
+            t = datetime.strptime(p[1], "%Y%m%d%H%M").replace(tzinfo=timezone.utc).timestamp()
+            obs.setdefault((t - 1) // 3600 * 3600, []).append(D.tailwind(float(p[3]) * O.KT, float(p[4])))
+    obs = {t: np.mean(w) for t, w in obs.items() if len(w) >= 4}
+    singles, apart = (sorted(json.loads((work / f).read_text()), key=lambda r: D._unix(r["published"])) for f in ("ecmwf.json", "ecmwf-ensemble.json"))
+    since, since2 = [D._unix(r["published"]) for r in singles], [D._unix(r["published"]) for r in apart]
+    slope, offset = m["calibration"]
+    out, last = [], {}
+    for now in np.arange(CUT, max(obs), 3600):
+        i, j = bisect.bisect_right(since, now) - 1, bisect.bisect_right(since2, now) - 1
+        if (i, j) not in last:
+            last = {(i, j): O.blend(O.hourly(singles[i]), {float(t): v for t, v in apart[j]["hours"].items()})}
+        mixed = last[i, j]
+        if now - 3600 in mixed and now - 3600 in obs and now - since[i] < O.KEEP_S:
+            wrong = lambda t: obs[t] - slope * mixed[t][0] - offset
+            out += [(now, k, wrong(now - 3600), wrong(now + 3600 * k), mixed[now + 3600 * k][2]) for k in range(90) if now + 3600 * k in mixed and now + 3600 * k in obs]
+    now, k, miss, error, spread_kt = np.array(out, float).T
+    split = datetime(2026, 12, 1, tzinfo=timezone.utc).timestamp()
+    november, december, width = now + 3600 * k < split, now >= split, np.hypot(m["error_kt"][0], m["error_kt"][1] * spread_kt)
+
+    def fit(part):
+        part = part & (k <= 30)
+        return minimize(lambda c: np.mean((error[part] - c[0] * np.exp(-k[part] / c[1]) * miss[part]) ** 2), [.8, 4], method="Nelder-Mead").x
+
+    def score(c, part, q):
+        w, rows = c[0] * np.exp(-k / c[1]), []
+        z = (error - w * miss) / (width * np.sqrt(1 - w ** 2))
+        for lo, hi in ((0, 0), (1, 1), (2, 2), (3, 5), (6, 11), (12, 23), (24, 89)):
+            s = part & (k >= lo) & (k <= hi)
+            rows.append({"hours_ahead": [lo, hi], "rmse_before_kt": round(float(np.sqrt(np.mean(error[s] ** 2))), 2), "rmse_kt": round(float(np.sqrt(np.mean((error - w * miss)[s] ** 2))), 2),
+                         "inside_80": round(float(np.mean((z[s] >= q[0]) & (z[s] <= q[3]))), 3)})
+        return rows
+    c, back = fit(november), fit(december)
+    m["version"], m["nowcast"] = "direction-outlook-v2.1", {"weight": round(float(c[0]), 4), "hours": round(float(c[1]), 3)}
+    m["evaluation"]["nowcast"] = {"december": score(c, december, m["error_quantiles"]), "fitted_on_december": back.round(3).tolist(), "november_by_that_fit": score(back, november, m["error_quantiles"])}
+    O.MODEL.write_text(json.dumps(m, indent=1) + "\n")
+    print(json.dumps({"nowcast": m["nowcast"], **m["evaluation"]["nowcast"]}))
+
+
 if __name__ == "__main__":
     command, folder = sys.argv[1], Path(sys.argv[2])
-    {"runs": runs, "ensemble": ensemble}[command](folder, sys.argv[3], int(sys.argv[4])) if command in ("runs", "ensemble") else {"train": train, "spread": spread}[command](folder)
+    {"runs": runs, "ensemble": ensemble}[command](folder, sys.argv[3], int(sys.argv[4])) if command in ("runs", "ensemble") else {"train": train, "spread": spread, "near": near}[command](folder)

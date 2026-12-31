@@ -1,5 +1,5 @@
 {
- "version": "direction-outlook-v2",
+ "version": "direction-outlook-v2.1",
  "calibration": [
   1.2123,
   -0.3402
@@ -189,11 +189,151 @@
     "nine_of_ten_within": 0.257
    }
   ],
-  "named_from": 1.17
+  "named_from": 1.17,
+  "nowcast": {
+   "december": [
+    {
+     "hours_ahead": [
+      0,
+      0
+     ],
+     "rmse_before_kt": 2.32,
+     "rmse_kt": 1.26,
+     "inside_80": 0.768
+    },
+    {
+     "hours_ahead": [
+      1,
+      1
+     ],
+     "rmse_before_kt": 2.32,
+     "rmse_kt": 1.7,
+     "inside_80": 0.776
+    },
+    {
+     "hours_ahead": [
+      2,
+      2
+     ],
+     "rmse_before_kt": 2.31,
+     "rmse_kt": 1.88,
+     "inside_80": 0.751
+    },
+    {
+     "hours_ahead": [
+      3,
+      5
+     ],
+     "rmse_before_kt": 2.27,
+     "rmse_kt": 2.08,
+     "inside_80": 0.763
+    },
+    {
+     "hours_ahead": [
+      6,
+      11
+     ],
+     "rmse_before_kt": 2.24,
+     "rmse_kt": 2.2,
+     "inside_80": 0.773
+    },
+    {
+     "hours_ahead": [
+      12,
+      23
+     ],
+     "rmse_before_kt": 2.25,
+     "rmse_kt": 2.24,
+     "inside_80": 0.775
+    },
+    {
+     "hours_ahead": [
+      24,
+      89
+     ],
+     "rmse_before_kt": 2.63,
+     "rmse_kt": 2.63,
+     "inside_80": 0.78
+    }
+   ],
+   "fitted_on_december": [
+    0.796,
+    6.12
+   ],
+   "november_by_that_fit": [
+    {
+     "hours_ahead": [
+      0,
+      0
+     ],
+     "rmse_before_kt": 2.14,
+     "rmse_kt": 1.22,
+     "inside_80": 0.84
+    },
+    {
+     "hours_ahead": [
+      1,
+      1
+     ],
+     "rmse_before_kt": 2.15,
+     "rmse_kt": 1.65,
+     "inside_80": 0.804
+    },
+    {
+     "hours_ahead": [
+      2,
+      2
+     ],
+     "rmse_before_kt": 2.16,
+     "rmse_kt": 1.88,
+     "inside_80": 0.806
+    },
+    {
+     "hours_ahead": [
+      3,
+      5
+     ],
+     "rmse_before_kt": 2.18,
+     "rmse_kt": 2.07,
+     "inside_80": 0.815
+    },
+    {
+     "hours_ahead": [
+      6,
+      11
+     ],
+     "rmse_before_kt": 2.24,
+     "rmse_kt": 2.21,
+     "inside_80": 0.814
+    },
+    {
+     "hours_ahead": [
+      12,
+      23
+     ],
+     "rmse_before_kt": 2.29,
+     "rmse_kt": 2.3,
+     "inside_80": 0.81
+    },
+    {
+     "hours_ahead": [
+      24,
+      89
+     ],
+     "rmse_before_kt": 2.73,
+     "rmse_kt": 2.73,
+     "inside_80": 0.815
+    }
+   ]
+  }
  },
  "sources": [
   "ECMWF IFS 0.25 degree and ECMWF ensemble Europe through Open-Meteo on AWS (CC BY 4.0)",
   "adsb.lol globe_history (ODbL 1.0)",
   "DWD station 1420, 10-minute wind"
- ]
+ ],
+ "nowcast": {
+  "weight": 0.833,
+  "hours": 4.199
+ }
 }

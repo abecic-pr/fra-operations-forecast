@@ -13,6 +13,34 @@ def run(at, published, v=5.0):
     return {"run": at, "published": published, "times": [iso(t) for t in times], "u": [v] * 40, "v": [0.0] * 40}
 
 
+def ensemble(at, published, v=5.0, spread=1.0):
+    wind = O.hourly(run(at, published, v))
+    return {"run": at, "published": published, "hours": {t: (w, spread) for t, w in wind.items()}}
+
+
+class NowcastTests(unittest.TestCase):
+    def setUp(self):
+        self.single, self.apart = run("2026-12-27T00:00:00Z", "2026-12-27T08:00:00Z"), ensemble("2026-12-27T00:00:00Z", "2026-12-27T07:00:00Z")
+
+    def hours(self, station):
+        return O.build(self.single, "25", NOON, self.apart, station)
+
+    def test_measured_wind_moves_and_narrows_the_next_hours_only(self):
+        plain, near = self.hours(None), self.hours([(NOON - 600 * k, 25.0, 250.0) for k in range(1, 7)])
+        width = lambda h: h["range_80_kt"][1] - h["range_80_kt"][0]
+        a, b = plain["hours"], near["hours"]
+        self.assertLess(b[0]["tailwind_25_kt"], a[0]["tailwind_25_kt"] - 3)  # a strong headwind on 25 was measured
+        self.assertLess(width(b[0]), .7 * width(a[0]))
+        self.assertTrue(all(width(x) <= width(y) + .11 for x, y in zip(b, b[1:])))
+        self.assertAlmostEqual(b[40]["tailwind_25_kt"], a[40]["tailwind_25_kt"], places=1)
+        self.assertEqual((near["measured_until"], plain["measured_until"]), (iso(NOON - 600), None))
+
+    def test_old_missing_or_future_readings_change_nothing(self):
+        plain = self.hours(None)["hours"]
+        for station in ([(NOON - 2 * HOUR - 600 * k, 25.0, 250.0) for k in range(6)], [(NOON - 600, 25.0, 250.0)], [(NOON + 600 * k, 25.0, 250.0) for k in range(1, 7)]):
+            self.assertEqual(self.hours(station)["hours"], plain)
+
+
 class PastTests(unittest.TestCase):
     def test_only_runs_published_by_then_are_used(self):
         created = {"2026/12/27/0600Z/": "2026-12-27T13:00:00Z", "2026/12/27/0000Z/": "2026-12-27T09:30:00Z", "2026/12/26/1800Z/": "2026-12-27T01:06:00Z"}

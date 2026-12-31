@@ -276,8 +276,8 @@ def snapshot(data_dir, operations, now=None, client=None):
     result = build(wind["series"], station["rows"], direction, now, members=recent) if usable and direction else None
     reason = None if result else "Operating direction not known" if usable else "Wind forecast not available"
     runs = apart["run"] if apart["run"] and now - _unix(apart["run"]["published"]) <= direction_outlook.KEEP_ENSEMBLE_S else None
-    outlook = direction_outlook.build(far["run"], direction, now, runs) if far["run"] and direction and now - _unix(far["run"]["published"]) <= direction_outlook.KEEP_S else None
-    outlook = outlook and direction_outlook.compare(outlook, before["run"], direction, now)
+    outlook = direction_outlook.build(far["run"], direction, now, runs, station["rows"]) if far["run"] and direction and now - _unix(far["run"]["published"]) <= direction_outlook.KEEP_S else None
+    outlook = outlook and direction_outlook.compare(outlook, before["run"], direction, now, station["rows"])
     latest = station["rows"][-1][0] if station["rows"] else None
     return {"schema_version": "direction-change-0.1", "generated_at": iso(now), "status": "available" if result else "unavailable", "reason": reason,
             "direction": direction, "direction_basis": "reported" if reported.get("operating_direction") else "adsb_movements" if direction else None, "direction_since": reported.get("since"),

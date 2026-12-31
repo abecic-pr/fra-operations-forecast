@@ -74,7 +74,7 @@ class Outlook(unittest.TestCase):
     def test_runs_that_lie_apart_widen_the_range_and_soften_the_chance(self):
         run, width = ecmwf(4, 70), lambda h: h["range_80_kt"][1] - h["range_80_kt"][0]
         close, wide = (O.build(run, "25", NOW, ensemble(4, 70, lambda d, k=k: k)) for k in (1, 10))
-        self.assertEqual((close["model"], close["ensemble_run"]), ("direction-outlook-v2", run["run"]))
+        self.assertEqual((close["model"], close["ensemble_run"]), ("direction-outlook-v2.1", run["run"]))
         for a, b in zip(close["hours"], wide["hours"]):
             self.assertGreater(width(b), width(a) + 2)
             if a["operating"]:

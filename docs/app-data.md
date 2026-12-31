@@ -409,3 +409,7 @@ Requested by Philipp: more than the 24 hours shown so far, and a more readable p
 - `forecast_at` (09:00 UTC of that day), `direction` (in use then), `outlook` as in `/api/direction-change` without `previous`; each hour also has `measured_25_kt` (tailwind on 25, `null` while missing or not over) and `used` (`07`, `25` or `null`).
 - `score`: `wind_hours`, `wind_off_kt`, `inside_80`, `direction_hours`, `direction_right`, hours of operation only.
 - In the console: "Look back" beside "24 hours" and "4 days". Green is measured in every chart, white is forecast. Method: `docs/direction-outlook.md`.
+
+## Update: measured wind corrects the next hours (31 Dec 2026)
+
+`outlook.measured_until` is the last station reading used to correct the next hours, `null` without recent readings. `tailwind_25_kt`, both ranges and `chance_07` include the correction; the range is narrow at first and widens over about 12 hours. The run before is corrected with the same readings, so `shift` still shows the weather model only. Method and test: `docs/direction-outlook.md`.
