@@ -56,12 +56,12 @@ def observed_direction(events, aircraft, now):
 def reported_direction(data_dir, fetch, now):
     """UNH current state, cached; a failed poll keeps the last value and says so."""
     from .sources import UNH_URL, parse_unh
-    with _lock:
-        if _unh["value"] is None or time.monotonic() - _unh["at"] >= UNH_MAX_AGE_S:
+    with _lock:  # wall clock: the monotonic one stands still while a serverless instance is paused, and an old value would pass as new
+        if _unh["value"] is None or time.time() - _unh["at"] >= UNH_MAX_AGE_S:
             try:
                 value = parse_unh(fetch(UNH_URL), iso(now))
                 previous = _unh["value"]
-                _unh.update(at=time.monotonic(), value=value, error=None)
+                _unh.update(at=time.time(), value=value, error=None)
                 if previous is None or (previous["operating_direction"], previous["since"]) != (value["operating_direction"], value["since"]):
                     try:  # keep a small log of reported states; read-only hosts simply skip it
                         with (Path(data_dir) / "operations-snapshots.jsonl").open("a") as log:
@@ -69,7 +69,7 @@ def reported_direction(data_dir, fetch, now):
                     except OSError:
                         pass
             except (OSError, ValueError, UnicodeDecodeError) as exc:
-                _unh.update(at=time.monotonic(), error=str(exc)[:200])
+                _unh.update(at=time.time(), error=str(exc)[:200])
         value = dict(_unh["value"]) if _unh["value"] else None
         if value:
             value["status"] = "stale" if _unh["error"] else "live"

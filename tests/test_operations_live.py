@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 import tempfile
 import unittest
+from unittest import mock
 
 from fra_forecast import operations_live as live
 from fra_forecast.domain import UTC, iso
@@ -54,13 +55,27 @@ class SnapshotTests(unittest.TestCase):
         adsb = {"source": {"status": "unavailable"}, "aircraft": [], "runway_events": [event(h, "25C", 3) for h in "abc"]}
         with tempfile.TemporaryDirectory() as root:
             live.snapshot(root, lambda url: UNH, adsb, NOW)
-            live._unh["at"] = float("-inf")  # a just booted machine has a small monotonic clock
+            live._unh["at"] = 0.0
             def broken(url):
                 raise OSError("down")
             value = live.snapshot(root, broken, adsb, NOW)
         self.assertEqual(value["reported"]["status"], "stale")
         self.assertEqual(value["observed"]["status"], "adsb_unavailable")
         self.assertEqual(value["agreement"], "unknown")
+
+    def test_value_is_polled_again_after_the_instance_was_paused(self):
+        calls = []
+        def fetch(url):
+            calls.append(url)
+            return UNH
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(live.time, "monotonic", return_value=5.0):
+            with mock.patch.object(live.time, "time", return_value=1000.0):
+                live.reported_direction(root, fetch, NOW)
+                live.reported_direction(root, fetch, NOW)
+            self.assertEqual(len(calls), 1)
+            with mock.patch.object(live.time, "time", return_value=1000.0 + 12 * 60):
+                live.reported_direction(root, fetch, NOW)
+        self.assertEqual(len(calls), 2)
 
 
 if __name__ == "__main__":

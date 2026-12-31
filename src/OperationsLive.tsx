@@ -16,17 +16,20 @@ export function useOperationsLive(intervalMs = 20000) {
   const [data, setData] = useState<OperationsLive | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
-    let stop = false; let controller: AbortController | null = null;
+    const controller = new AbortController(); let stop = false, busy = false;
     const load = () => {
-      controller?.abort(); controller = new AbortController();
+      if (busy) return; // a slow answer is waited for, not replaced
+      busy = true;
       fetch('/api/operations-live', { signal: controller.signal, cache: 'no-store' })
         .then(r => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
         .then((value: OperationsLive) => { if (!stop) { setData(value); setError(null); } })
-        .catch(e => { if (!stop && e.name !== 'AbortError') setError(String(e.message ?? e)); });
+        .catch(e => { if (!stop && e.name !== 'AbortError') setError(String(e.message ?? e)); })
+        .finally(() => { busy = false; });
     };
     load();
-    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') load(); }, intervalMs);
-    return () => { stop = true; controller?.abort(); window.clearInterval(timer); };
+    const visible = () => { if (document.visibilityState === 'visible') load(); }, timer = window.setInterval(visible, intervalMs);
+    document.addEventListener('visibilitychange', visible);
+    return () => { stop = true; controller.abort(); window.clearInterval(timer); document.removeEventListener('visibilitychange', visible); };
   }, [intervalMs]);
   return { data, error };
 }

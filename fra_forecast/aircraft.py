@@ -314,7 +314,7 @@ def snapshot(data_dir, fetch, now=None, max_age=4, keep=30):
     after that the failure is reported and no aircraft are returned.
     """
     with _lock:
-        if _cache["value"] is not None and time.monotonic() - _cache["at"] < max_age:
+        if _cache["value"] is not None and time.time() - _cache["at"] < max_age:
             return _cache["value"]
         now = now or datetime.now(UTC)
         try:
@@ -328,7 +328,7 @@ def snapshot(data_dir, fetch, now=None, max_age=4, keep=30):
             events = record_events(rows, _events, now)
             track_ground(rows, _ground, events, now)
         except (OSError, ValueError) as exc:
-            if max_age and _cache["value"] is not None and time.monotonic() - _cache["at"] < keep:
+            if max_age and _cache["value"] is not None and time.time() - _cache["at"] < keep:
                 return _cache["value"]
             rows, source["status"], source["error"] = [], "unavailable", str(exc)[:200]
             events = list(_events)
@@ -343,7 +343,7 @@ def snapshot(data_dir, fetch, now=None, max_age=4, keep=30):
                                  "ground_since is the landing seen by this server instance (ground_since_exact) or the first time it received the aircraft on the ground, which is then a minimum.",
                                  "fra_related: on the airport, at a runway, matched to the FRA board, or airborne within 25 NM below 8,000 ft."]}
         if source["status"] == "available":
-            _cache.update(at=time.monotonic(), value=value)
+            _cache.update(at=time.time(), value=value)
         return value
 
 
