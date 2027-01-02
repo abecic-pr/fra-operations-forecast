@@ -28,6 +28,13 @@ without this bundle now create an empty instance cache and fetch live data on th
 first `/api/forecast` request. Include the bundle to retain trained model artifacts;
 otherwise the API reports unavailable models and uses its existing raw fallback.
 
+A snapshot older than ten minutes is served at once and refreshed in a background
+thread. A snapshot older than one hour (for example the packaged bundle, whose files
+keep their packaging time, after a cold start) is refreshed before answering, because
+Vercel freezes background threads after the response. Until 9 December 2026 production
+kept serving the 2 November bundle for this reason. That first request can take about
+90 s, within the 300 s function limit.
+
 Vercel uses temporary per-instance storage. Forecasts refresh on demand, but
 issued-forecast history and verification caches can reset on cold starts or
 redeployment. Keep the durable local evaluation archive. Concurrent instances
@@ -68,7 +75,11 @@ app; the model no longer needs to search datasets for it. A configured status
 badge alone is not evidence of a successful OpenAI answer.
 
 Vercel excludes the local packaging-only `pyproject.toml` and installs
-`requirements.txt` under Python 3.14. Python dependencies pin scikit-learn to the saved model's version. If retraining
-changes that version, update `requirements.txt` together with the artifacts.
+`requirements.txt` under Python 3.14. Since 30 Dec 2026 scikit-learn is in `requirements-ml.txt`: with scipy it takes about
+137 MB of the 225 MB a function may have, and Git deployments carry no trained artifacts, so they never load it. **For a packaged
+deployment with `deployment-data/`, append `requirements-ml.txt` to `requirements.txt` in the snapshot first**; without it the API
+reports `ml_dependencies_not_installed` and serves the raw forecast. If the function then exceeds the limit, remove `omfiles`: the
+4-day outlook is unavailable without it, everything else works. The pinned version must match the saved model; if retraining changes
+it, update `requirements-ml.txt` together with the artifacts.
 
 The parallel-runway traffic feature adds `traffic.json` to the public snapshot allowlist. Run normal refresh (including arrivals/departures) before packaging, or run `python -m fra_forecast.traffic`. Confirmed assignments and aircraft coordinates are not available from the public passenger boards; production keeps these unknown.

@@ -1,0 +1,339 @@
+{
+ "version": "direction-outlook-v2.1",
+ "calibration": [
+  1.2123,
+  -0.3402
+ ],
+ "error_kt": [
+  1.3619,
+  0.9916
+ ],
+ "error_quantiles": [
+  -1.6216,
+  -0.9035,
+  0.7993,
+  1.4953
+ ],
+ "features": [
+  "intercept",
+  "wind",
+  "wind, 6 h",
+  "direction at issue, fading",
+  "softening by spread"
+ ],
+ "coefficients": [
+  -1.15277,
+  0.63336,
+  0.8112,
+  0.75199,
+  0.44301
+ ],
+ "trained_on": {
+  "runs": 122,
+  "hours": 8228,
+  "from": "2026-10-31",
+  "to": "2026-11-30"
+ },
+ "evaluation": {
+  "from": "2026-10-31",
+  "to": "2026-12-25",
+  "days": 56,
+  "how": "November scored by a fit on December and December by a fit on November",
+  "by_day": [
+   {
+    "day": 1,
+    "hours": 3934,
+    "right": 0.939,
+    "brier": 0.047,
+    "brier_without_ensemble": 0.049,
+    "inside_80": 0.782,
+    "inside_50": 0.473
+   },
+   {
+    "day": 2,
+    "hours": 3790,
+    "right": 0.939,
+    "brier": 0.045,
+    "brier_without_ensemble": 0.052,
+    "inside_80": 0.794,
+    "inside_50": 0.492
+   },
+   {
+    "day": 3,
+    "hours": 3644,
+    "right": 0.934,
+    "brier": 0.051,
+    "brier_without_ensemble": 0.055,
+    "inside_80": 0.81,
+    "inside_50": 0.5
+   },
+   {
+    "day": 4,
+    "hours": 3502,
+    "right": 0.912,
+    "brier": 0.059,
+    "brier_without_ensemble": 0.073,
+    "inside_80": 0.818,
+    "inside_50": 0.507
+   }
+  ],
+  "shipped_model_december": [
+   {
+    "day": 1,
+    "hours": 1769,
+    "right": 0.962,
+    "brier": 0.032,
+    "right_without_ensemble": 0.953,
+    "brier_without_ensemble": 0.036
+   },
+   {
+    "day": 2,
+    "hours": 1696,
+    "right": 0.965,
+    "brier": 0.025,
+    "right_without_ensemble": 0.961,
+    "brier_without_ensemble": 0.028
+   },
+   {
+    "day": 3,
+    "hours": 1624,
+    "right": 0.965,
+    "brier": 0.026,
+    "right_without_ensemble": 0.966,
+    "brier_without_ensemble": 0.029
+   },
+   {
+    "day": 4,
+    "hours": 1553,
+    "right": 0.93,
+    "brier": 0.041,
+    "right_without_ensemble": 0.925,
+    "brier_without_ensemble": 0.056
+   }
+  ],
+  "claimed_against_wrong": [
+   {
+    "claimed_wrong_from": 0,
+    "to": 0.05,
+    "hours": 11528,
+    "days": 55,
+    "wrong": 0.014
+   },
+   {
+    "claimed_wrong_from": 0.05,
+    "to": 0.15,
+    "hours": 1425,
+    "days": 34,
+    "wrong": 0.137
+   },
+   {
+    "claimed_wrong_from": 0.15,
+    "to": 0.3,
+    "hours": 973,
+    "days": 28,
+    "wrong": 0.285
+   },
+   {
+    "claimed_wrong_from": 0.3,
+    "to": 0.501,
+    "hours": 944,
+    "days": 21,
+    "wrong": 0.416
+   }
+  ],
+  "wind_error_by_spread_kt": [
+   {
+    "spread": 0.65,
+    "rmse": 1.63
+   },
+   {
+    "spread": 0.92,
+    "rmse": 2.06
+   },
+   {
+    "spread": 1.2,
+    "rmse": 2.4
+   },
+   {
+    "spread": 1.6,
+    "rmse": 2.68
+   },
+   {
+    "spread": 2.67,
+    "rmse": 3.57
+   }
+  ],
+  "run_to_run": [
+   {
+    "day": 1,
+    "hours": 458,
+    "mean": 0.056,
+    "nine_of_ten_within": 0.142
+   },
+   {
+    "day": 2,
+    "hours": 402,
+    "mean": 0.056,
+    "nine_of_ten_within": 0.131
+   },
+   {
+    "day": 3,
+    "hours": 363,
+    "mean": 0.066,
+    "nine_of_ten_within": 0.177
+   },
+   {
+    "day": 4,
+    "hours": 260,
+    "mean": 0.119,
+    "nine_of_ten_within": 0.257
+   }
+  ],
+  "named_from": 1.17,
+  "nowcast": {
+   "december": [
+    {
+     "hours_ahead": [
+      0,
+      0
+     ],
+     "rmse_before_kt": 2.32,
+     "rmse_kt": 1.26,
+     "inside_80": 0.768
+    },
+    {
+     "hours_ahead": [
+      1,
+      1
+     ],
+     "rmse_before_kt": 2.32,
+     "rmse_kt": 1.7,
+     "inside_80": 0.776
+    },
+    {
+     "hours_ahead": [
+      2,
+      2
+     ],
+     "rmse_before_kt": 2.31,
+     "rmse_kt": 1.88,
+     "inside_80": 0.751
+    },
+    {
+     "hours_ahead": [
+      3,
+      5
+     ],
+     "rmse_before_kt": 2.27,
+     "rmse_kt": 2.08,
+     "inside_80": 0.763
+    },
+    {
+     "hours_ahead": [
+      6,
+      11
+     ],
+     "rmse_before_kt": 2.24,
+     "rmse_kt": 2.2,
+     "inside_80": 0.773
+    },
+    {
+     "hours_ahead": [
+      12,
+      23
+     ],
+     "rmse_before_kt": 2.25,
+     "rmse_kt": 2.24,
+     "inside_80": 0.775
+    },
+    {
+     "hours_ahead": [
+      24,
+      89
+     ],
+     "rmse_before_kt": 2.63,
+     "rmse_kt": 2.63,
+     "inside_80": 0.78
+    }
+   ],
+   "fitted_on_december": [
+    0.796,
+    6.12
+   ],
+   "november_by_that_fit": [
+    {
+     "hours_ahead": [
+      0,
+      0
+     ],
+     "rmse_before_kt": 2.14,
+     "rmse_kt": 1.22,
+     "inside_80": 0.84
+    },
+    {
+     "hours_ahead": [
+      1,
+      1
+     ],
+     "rmse_before_kt": 2.15,
+     "rmse_kt": 1.65,
+     "inside_80": 0.804
+    },
+    {
+     "hours_ahead": [
+      2,
+      2
+     ],
+     "rmse_before_kt": 2.16,
+     "rmse_kt": 1.88,
+     "inside_80": 0.806
+    },
+    {
+     "hours_ahead": [
+      3,
+      5
+     ],
+     "rmse_before_kt": 2.18,
+     "rmse_kt": 2.07,
+     "inside_80": 0.815
+    },
+    {
+     "hours_ahead": [
+      6,
+      11
+     ],
+     "rmse_before_kt": 2.24,
+     "rmse_kt": 2.21,
+     "inside_80": 0.814
+    },
+    {
+     "hours_ahead": [
+      12,
+      23
+     ],
+     "rmse_before_kt": 2.29,
+     "rmse_kt": 2.3,
+     "inside_80": 0.81
+    },
+    {
+     "hours_ahead": [
+      24,
+      89
+     ],
+     "rmse_before_kt": 2.73,
+     "rmse_kt": 2.73,
+     "inside_80": 0.815
+    }
+   ]
+  }
+ },
+ "sources": [
+  "ECMWF IFS 0.25 degree and ECMWF ensemble Europe through Open-Meteo on AWS (CC BY 4.0)",
+  "adsb.lol globe_history (ODbL 1.0)",
+  "DWD station 1420, 10-minute wind"
+ ],
+ "nowcast": {
+  "weight": 0.833,
+  "hours": 4.199
+ }
+}

@@ -1,0 +1,127 @@
+{
+ "version": "direction-outlook-v1",
+ "calibration": [
+  1.2812,
+  -0.5285
+ ],
+ "error_kt": [
+  1.7017,
+  0.6011
+ ],
+ "error_quantiles": [
+  -1.5877,
+  -0.8378,
+  0.8409,
+  1.5136
+ ],
+ "features": [
+  "wind",
+  "wind, 6 h",
+  "wind x lead",
+  "wind, 6 h x lead",
+  "direction at issue, fading"
+ ],
+ "coefficients": [
+  1.0066465920719594,
+  0.5677915091265886,
+  -0.47324053484773604,
+  0.308024913110782,
+  1.222186328832141
+ ],
+ "intercept": -1.2483735969747556,
+ "trained_on": {
+  "runs": 134,
+  "hours": 9085,
+  "from": "2026-09-28",
+  "to": "2026-10-31"
+ },
+ "evaluation": {
+  "from": "2026-11-01",
+  "to": "2026-12-25",
+  "runs": 219,
+  "by_day": [
+   {
+    "day": 1,
+    "hours": 3911,
+    "right": 0.922,
+    "brier": 0.053,
+    "brier_always_the_mean": 0.244,
+    "direction_at_issue_right": 0.84,
+    "inside_80": 0.785,
+    "inside_50": 0.489
+   },
+   {
+    "day": 2,
+    "hours": 3838,
+    "right": 0.915,
+    "brier": 0.059,
+    "brier_always_the_mean": 0.242,
+    "direction_at_issue_right": 0.727,
+    "inside_80": 0.807,
+    "inside_50": 0.499
+   },
+   {
+    "day": 3,
+    "hours": 3766,
+    "right": 0.916,
+    "brier": 0.063,
+    "brier_always_the_mean": 0.24,
+    "direction_at_issue_right": 0.616,
+    "inside_80": 0.784,
+    "inside_50": 0.487
+   },
+   {
+    "day": 4,
+    "hours": 3695,
+    "right": 0.897,
+    "brier": 0.079,
+    "brier_always_the_mean": 0.237,
+    "direction_at_issue_right": 0.578,
+    "inside_80": 0.778,
+    "inside_50": 0.474
+   }
+  ],
+  "reliability": [
+   {
+    "from": 0,
+    "to": 0.1,
+    "hours": 7261,
+    "days": 38,
+    "on_07": 0.015
+   },
+   {
+    "from": 0.1,
+    "to": 0.3,
+    "hours": 820,
+    "days": 24,
+    "on_07": 0.229
+   },
+   {
+    "from": 0.3,
+    "to": 0.7,
+    "hours": 1262,
+    "days": 27,
+    "on_07": 0.395
+   },
+   {
+    "from": 0.7,
+    "to": 0.9,
+    "hours": 983,
+    "days": 26,
+    "on_07": 0.691
+   },
+   {
+    "from": 0.9,
+    "to": 1,
+    "hours": 4884,
+    "days": 33,
+    "on_07": 0.957
+   }
+  ]
+ },
+ "sources": [
+  "ECMWF IFS 0.25 degree open data through Open-Meteo on AWS (CC BY 4.0)",
+  "adsb.lol globe_history (ODbL 1.0)",
+  "DWD station 1420, 10-minute wind"
+ ]
+}

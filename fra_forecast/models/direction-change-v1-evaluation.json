@@ -1,0 +1,55 @@
+{
+ "model": {
+  "alerts": 112,
+  "false": 16
+ },
+ "rule": {
+  "alerts": 182,
+  "false": 68
+ },
+ "brier_24h": {
+  "model": 0.084,
+  "rule": 0.1972,
+  "always_the_mean": 0.2019
+ },
+ "reliability_24h": [
+  {
+   "from": 0,
+   "to": 0.1,
+   "forecasts": 172,
+   "changed": 2
+  },
+  {
+   "from": 0.1,
+   "to": 0.3,
+   "forecasts": 81,
+   "changed": 5
+  },
+  {
+   "from": 0.3,
+   "to": 0.7,
+   "forecasts": 66,
+   "changed": 19
+  },
+  {
+   "from": 0.7,
+   "to": 0.9,
+   "forecasts": 25,
+   "changed": 13
+  },
+  {
+   "from": 0.9,
+   "to": 1,
+   "forecasts": 87,
+   "changed": 82
+  }
+ ],
+ "changes_3h_ahead": {
+  "scored": 18,
+  "all": 19,
+  "inside_model_span": 17,
+  "median_span_h": 7.0,
+  "inside_rule_3h": 9
+ },
+ "forecasts": 439
+}

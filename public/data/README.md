@@ -11,6 +11,10 @@
 
 The layer uses mapped geometry, rather than manually approximated runway coordinates. No runway availability is inferred from these shapes.
 
+## Taxiways and stands
+
+`frankfurt-taxiways.json` holds taxiway centrelines and stand positions for the ground view: `{source, licence, taxiways: [[name or null, [[lat, lon], …]], …], stands: [[name, lat, lon], …]}`. Source: OpenStreetMap through the Overture Maps release 2026-12-16, © OpenStreetMap contributors, ODbL 1.0. It is written by `scripts/taxi_model.py` and says nothing about closed taxiways or occupied stands.
+
 ## Refresh intentionally
 
 Run `python3 scripts/refresh-airport.py` from the repository root. This makes four bounded OSM map API requests and retrieves the EDDF airport boundary relation. It validates the four expected runway references before replacing the bundled file. Do not run repeatedly or on every page load. Ordinary app users load this bundled GeoJSON and do not query the OSM data API.

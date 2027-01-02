@@ -1,4 +1,4 @@
-type IconName = 'sparkles' | 'send' | 'takeoff' | 'back' | 'map' | 'grid' | 'layers' | 'locate' | 'plus' | 'minus' | 'wind' | 'arrow' | 'chevron' | 'close' | 'play' | 'pause' | 'refresh';
+type IconName = 'sparkles' | 'send' | 'takeoff' | 'back' | 'map' | 'grid' | 'layers' | 'locate' | 'plus' | 'minus' | 'wind' | 'arrow' | 'chevron' | 'close' | 'play' | 'pause' | 'refresh' | 'snow';
 const paths: Record<IconName, string> = {
   sparkles: 'm12 2 2.8 7.2L22 12l-7.2 2.8L12 22l-2.8-7.2L2 12l7.2-2.8L12 2Zm7 0v4m-2-2h4',
   send: 'm5 14 7-7 7 7M12 7v14',
@@ -11,7 +11,8 @@ const paths: Record<IconName, string> = {
   locate: 'M12 2v4m0 12v4M2 12h4m12 0h4M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z',
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
   wind: 'M3 8h12a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h6a3 3 0 1 1-3 3',
-  arrow: 'M5 12h14m-6-6 6 6-6 6', chevron: 'm7 10 5 5 5-5', close: 'm6 6 12 12M6 18 18 6',
+  arrow: 'M5 12h14m-6-6 6 6-6 6',
+  snow: 'M12 2v20M4.9 6.5l14.2 11M4.9 17.5l14.2-11M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5', chevron: 'm7 10 5 5 5-5', close: 'm6 6 12 12M6 18 18 6',
 };
 export default function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;

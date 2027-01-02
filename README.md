@@ -102,7 +102,7 @@ Outputs, caches and model artifacts go to the ignored `data/` folder. [Deploymen
 | Path | Contents |
 | --- | --- |
 | `fra_forecast/` | Python pipeline and API: `pipeline.py` (refresh), `online.py` (hourly learning), `operations_ml.py` (07/25 model), `wind_ml.py` and `comparison.py` (wind models), `server.py` (API), `presentation/` (ML page) |
-| `src/` | React dashboard (Vite, Leaflet, MapLibre) |
+| `src/` | React dashboard (Vite, Leaflet) |
 | `tests/` | Python unit tests and Node checks |
 | `docs/` | [Documentation index](docs/README.md): challenge brief, model card, data contract, runbooks |
 | `api/`, `scripts/` | Vercel entry point and deployment packaging |

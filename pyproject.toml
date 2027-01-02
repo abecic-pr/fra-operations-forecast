@@ -12,6 +12,7 @@ dependencies = []
 
 [project.optional-dependencies]
 ml = ["scikit-learn>=1.5,<2"]
+winter = ["h5py>=3.10,<4", "numpy"]
 
 [project.scripts]
 fra-forecast = "fra_forecast.cli:main"
@@ -20,4 +21,4 @@ fra-forecast = "fra_forecast.cli:main"
 include = ["fra_forecast*"]
 
 [tool.setuptools.package-data]
-fra_forecast = ["presentation/*.html", "presentation/*.css", "presentation/*.js"]
+fra_forecast = ["presentation/*.html", "presentation/*.css", "presentation/*.js", "models/*.json", "models/*.json.gz"]

@@ -1,0 +1,25 @@
+/* Loading screen in the look of the console, so nothing jumps when it opens. */
+.loading{position:fixed;inset:0;display:grid;grid-template-rows:48px minmax(0,1fr);background:#15181c;color:#eef0f3;font:14px/1.45 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+.loading header{display:flex;align-items:center;padding:0 16px;border-bottom:1px solid #2a2f36;font-size:13px;font-weight:600}
+/* a fast answer never flashes the list */
+.loading section{align-self:center;justify-self:center;width:min(520px,calc(100% - 48px));margin-bottom:8vh;animation:loading-in .2s .25s both}
+.loading h1{margin:0;font-size:22px;line-height:1.25;font-weight:600;letter-spacing:0;color:inherit}
+.loading p{margin:6px 0 0;color:#c3c9d1}
+.loading-bar{height:2px;margin:20px 0 6px;overflow:hidden;background:#2a2f36}
+.loading-bar i{display:block;height:100%;background:#eef0f3;transform-origin:0 0;transition:transform .25s ease-out}
+.loading-bar.is-open i{width:30%;animation:loading-run 1.6s ease-in-out infinite}
+.loading ul{margin:0;padding:0;list-style:none}
+.loading li{display:grid;grid-template-columns:minmax(0,1fr) 150px 100px;gap:12px;padding:9px 0;border-bottom:1px solid #2a2f36}
+.loading b{font-weight:500}.loading span,.loading em{color:#a3abb6}
+.loading em{font-style:normal;text-align:right}
+.loading .is-waiting b{color:#a3abb6}.loading .is-ready em{color:#eef0f3}.loading .is-missing em{color:#f0a848}
+.loading .loading-note{min-height:40px;margin-top:12px;font-size:13px;color:#a3abb6}
+.loading button{margin-top:20px;padding:8px 16px;border:0;border-radius:5px;background:#eef0f3;color:#15181c;font:inherit;font-weight:600;cursor:pointer}
+.loading button:focus-visible{outline:2px solid #5b9cf5;outline-offset:2px}
+/* the overview is a light page */
+.loading.is-light{background:#f5f5f7;color:#1d1d1f}.loading.is-light header{border-color:#d9d9de}.loading.is-light p,.loading.is-light .loading-note{color:#5c5c63}
+.is-light .loading-bar{background:#d9d9de}.is-light .loading-bar i{background:#1d1d1f}.loading.is-light button{background:#1d1d1f;color:#fff}
+@keyframes loading-in{from{opacity:0}}
+@keyframes loading-run{from{transform:translateX(-100%)}to{transform:translateX(334%)}}
+@media (max-width:560px){.loading li{grid-template-columns:minmax(0,1fr) auto}.loading li span{display:none}}
+@media (prefers-reduced-motion:reduce){.loading *{transition:none!important;animation:none!important}.loading-bar.is-open i{width:100%;opacity:.4}}

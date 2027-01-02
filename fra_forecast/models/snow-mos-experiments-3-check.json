@@ -1,0 +1,821 @@
+{
+ "method": "paired bootstrap over weeks within each test winter, 1000 resamples; variant minus v3",
+ "points": {
+  "best_csi": {
+   "0": {
+    "target_pod": 0.556,
+    "units": 71,
+    "variants": {
+     "v3_timing": {
+      "observed": {
+       "brier": -0.0008,
+       "false_alarms": 3,
+       "far": 0.0385
+      },
+      "brier_ci": [
+       -0.0017,
+       -0.0001
+      ],
+      "false_alarms_ci": [
+       -24,
+       10
+      ],
+      "far_ci": [
+       -0.2082,
+       0.0852
+      ],
+      "share_fewer_false_alarms": 0.378,
+      "share_better_brier": 0.989
+     },
+     "v3_hist": {
+      "observed": {
+       "brier": -0.0008,
+       "false_alarms": 4,
+       "far": 0.0478
+      },
+      "brier_ci": [
+       -0.0017,
+       -0.0
+      ],
+      "false_alarms_ci": [
+       -22,
+       14
+      ],
+      "far_ci": [
+       -0.1542,
+       0.1038
+      ],
+      "share_fewer_false_alarms": 0.328,
+      "share_better_brier": 0.979
+     },
+     "v3_timing_hist": {
+      "observed": {
+       "brier": -0.0013,
+       "false_alarms": 4,
+       "far": 0.0451
+      },
+      "brier_ci": [
+       -0.0024,
+       -0.0004
+      ],
+      "false_alarms_ci": [
+       -29,
+       8
+      ],
+      "far_ci": [
+       -0.1956,
+       0.0844
+      ],
+      "share_fewer_false_alarms": 0.357,
+      "share_better_brier": 1.0
+     },
+     "v3_all": {
+      "observed": {
+       "brier": -0.0045,
+       "false_alarms": -1,
+       "far": -0.0136
+      },
+      "brier_ci": [
+       -0.0081,
+       -0.0018
+      ],
+      "false_alarms_ci": [
+       -39,
+       3
+      ],
+      "far_ci": [
+       -0.2975,
+       0.0401
+      ],
+      "share_fewer_false_alarms": 0.808,
+      "share_better_brier": 1.0
+     }
+    }
+   },
+   "1": {
+    "target_pod": 0.495,
+    "units": 71,
+    "variants": {
+     "v3_timing": {
+      "observed": {
+       "brier": -0.0006,
+       "false_alarms": 4,
+       "far": 0.0369
+      },
+      "brier_ci": [
+       -0.0014,
+       0.0001
+      ],
+      "false_alarms_ci": [
+       -27,
+       12
+      ],
+      "far_ci": [
+       -0.1259,
+       0.0893
+      ],
+      "share_fewer_false_alarms": 0.591,
+      "share_better_brier": 0.94
+     },
+     "v3_hist": {
+      "observed": {
+       "brier": -0.0,
+       "false_alarms": 2,
+       "far": 0.0212
+      },
+      "brier_ci": [
+       -0.0005,
+       0.0004
+      ],
+      "false_alarms_ci": [
+       -18,
+       22
+      ],
+      "far_ci": [
+       -0.0991,
+       0.1027
+      ],
+      "share_fewer_false_alarms": 0.354,
+      "share_better_brier": 0.566
+     },
+     "v3_timing_hist": {
+      "observed": {
+       "brier": -0.0005,
+       "false_alarms": 5,
+       "far": 0.0508
+      },
+      "brier_ci": [
+       -0.0013,
+       0.0003
+      ],
+      "false_alarms_ci": [
+       -27,
+       11
+      ],
+      "far_ci": [
+       -0.1673,
+       0.0864
+      ],
+      "share_fewer_false_alarms": 0.495,
+      "share_better_brier": 0.895
+     },
+     "v3_all": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": 4,
+       "far": 0.0412
+      },
+      "brier_ci": [
+       -0.0008,
+       0.0002
+      ],
+      "false_alarms_ci": [
+       -21,
+       11
+      ],
+      "far_ci": [
+       -0.0984,
+       0.0796
+      ],
+      "share_fewer_false_alarms": 0.516,
+      "share_better_brier": 0.842
+     }
+    }
+   },
+   "2": {
+    "target_pod": 0.434,
+    "units": 71,
+    "variants": {
+     "v3_timing": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": -2,
+       "far": -0.0291
+      },
+      "brier_ci": [
+       -0.0013,
+       0.0005
+      ],
+      "false_alarms_ci": [
+       -32,
+       6
+      ],
+      "far_ci": [
+       -0.2275,
+       0.0663
+      ],
+      "share_fewer_false_alarms": 0.612,
+      "share_better_brier": 0.72
+     },
+     "v3_hist": {
+      "observed": {
+       "brier": 0.0,
+       "false_alarms": 2,
+       "far": 0.0231
+      },
+      "brier_ci": [
+       -0.0005,
+       0.0005
+      ],
+      "false_alarms_ci": [
+       -20,
+       6
+      ],
+      "far_ci": [
+       -0.1154,
+       0.0604
+      ],
+      "share_fewer_false_alarms": 0.445,
+      "share_better_brier": 0.484
+     },
+     "v3_timing_hist": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": -3,
+       "far": -0.0377
+      },
+      "brier_ci": [
+       -0.0014,
+       0.0006
+      ],
+      "false_alarms_ci": [
+       -33,
+       11
+      ],
+      "far_ci": [
+       -0.2273,
+       0.0616
+      ],
+      "share_fewer_false_alarms": 0.612,
+      "share_better_brier": 0.69
+     },
+     "v3_all": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": -1,
+       "far": -0.0167
+      },
+      "brier_ci": [
+       -0.0011,
+       0.0003
+      ],
+      "false_alarms_ci": [
+       -28,
+       5
+      ],
+      "far_ci": [
+       -0.2029,
+       0.0524
+      ],
+      "share_fewer_false_alarms": 0.617,
+      "share_better_brier": 0.806
+     }
+    }
+   }
+  },
+  "pod_0.6": {
+   "0": {
+    "target_pod": 0.6,
+    "units": 71,
+    "variants": {
+     "v3_timing": {
+      "observed": {
+       "brier": -0.0008,
+       "false_alarms": -9,
+       "far": -0.0791
+      },
+      "brier_ci": [
+       -0.0017,
+       -0.0001
+      ],
+      "false_alarms_ci": [
+       -28,
+       9
+      ],
+      "far_ci": [
+       -0.2103,
+       0.0758
+      ],
+      "share_fewer_false_alarms": 0.563,
+      "share_better_brier": 0.989
+     },
+     "v3_hist": {
+      "observed": {
+       "brier": -0.0008,
+       "false_alarms": -4,
+       "far": -0.0322
+      },
+      "brier_ci": [
+       -0.0017,
+       -0.0
+      ],
+      "false_alarms_ci": [
+       -30,
+       14
+      ],
+      "far_ci": [
+       -0.1985,
+       0.0958
+      ],
+      "share_fewer_false_alarms": 0.488,
+      "share_better_brier": 0.979
+     },
+     "v3_timing_hist": {
+      "observed": {
+       "brier": -0.0013,
+       "false_alarms": -5,
+       "far": -0.0416
+      },
+      "brier_ci": [
+       -0.0024,
+       -0.0004
+      ],
+      "false_alarms_ci": [
+       -34,
+       7
+      ],
+      "far_ci": [
+       -0.2171,
+       0.0687
+      ],
+      "share_fewer_false_alarms": 0.567,
+      "share_better_brier": 1.0
+     },
+     "v3_all": {
+      "observed": {
+       "brier": -0.0045,
+       "false_alarms": -13,
+       "far": -0.1241
+      },
+      "brier_ci": [
+       -0.0081,
+       -0.0018
+      ],
+      "false_alarms_ci": [
+       -51,
+       4
+      ],
+      "far_ci": [
+       -0.321,
+       0.0349
+      ],
+      "share_fewer_false_alarms": 0.881,
+      "share_better_brier": 1.0
+     }
+    }
+   },
+   "1": {
+    "target_pod": 0.6,
+    "units": 71,
+    "variants": {
+     "v3_timing": {
+      "observed": {
+       "brier": -0.0006,
+       "false_alarms": -9,
+       "far": -0.0328
+      },
+      "brier_ci": [
+       -0.0014,
+       0.0001
+      ],
+      "false_alarms_ci": [
+       -34,
+       10
+      ],
+      "far_ci": [
+       -0.1202,
+       0.0567
+      ],
+      "share_fewer_false_alarms": 0.77,
+      "share_better_brier": 0.94
+     },
+     "v3_hist": {
+      "observed": {
+       "brier": -0.0,
+       "false_alarms": 2,
+       "far": 0.0148
+      },
+      "brier_ci": [
+       -0.0005,
+       0.0004
+      ],
+      "false_alarms_ci": [
+       -24,
+       19
+      ],
+      "far_ci": [
+       -0.0935,
+       0.0696
+      ],
+      "share_fewer_false_alarms": 0.404,
+      "share_better_brier": 0.566
+     },
+     "v3_timing_hist": {
+      "observed": {
+       "brier": -0.0005,
+       "false_alarms": -3,
+       "far": -0.0184
+      },
+      "brier_ci": [
+       -0.0013,
+       0.0003
+      ],
+      "false_alarms_ci": [
+       -33,
+       12
+      ],
+      "far_ci": [
+       -0.1755,
+       0.0615
+      ],
+      "share_fewer_false_alarms": 0.69,
+      "share_better_brier": 0.895
+     },
+     "v3_all": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": -8,
+       "far": -0.0207
+      },
+      "brier_ci": [
+       -0.0008,
+       0.0002
+      ],
+      "false_alarms_ci": [
+       -27,
+       10
+      ],
+      "far_ci": [
+       -0.0963,
+       0.0491
+      ],
+      "share_fewer_false_alarms": 0.683,
+      "share_better_brier": 0.842
+     }
+    }
+   },
+   "2": {
+    "target_pod": 0.6,
+    "units": 71,
+    "variants": {
+     "v3_timing": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": -10,
+       "far": -0.0321
+      },
+      "brier_ci": [
+       -0.0013,
+       0.0005
+      ],
+      "false_alarms_ci": [
+       -29,
+       21
+      ],
+      "far_ci": [
+       -0.1453,
+       0.0496
+      ],
+      "share_fewer_false_alarms": 0.586,
+      "share_better_brier": 0.72
+     },
+     "v3_hist": {
+      "observed": {
+       "brier": 0.0,
+       "false_alarms": 3,
+       "far": 0.0098
+      },
+      "brier_ci": [
+       -0.0005,
+       0.0005
+      ],
+      "false_alarms_ci": [
+       -22,
+       15
+      ],
+      "far_ci": [
+       -0.1041,
+       0.0454
+      ],
+      "share_fewer_false_alarms": 0.504,
+      "share_better_brier": 0.484
+     },
+     "v3_timing_hist": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": 3,
+       "far": 0.0139
+      },
+      "brier_ci": [
+       -0.0014,
+       0.0006
+      ],
+      "false_alarms_ci": [
+       -30,
+       22
+      ],
+      "far_ci": [
+       -0.1578,
+       0.0586
+      ],
+      "share_fewer_false_alarms": 0.417,
+      "share_better_brier": 0.69
+     },
+     "v3_all": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": -9,
+       "far": -0.0363
+      },
+      "brier_ci": [
+       -0.0011,
+       0.0003
+      ],
+      "false_alarms_ci": [
+       -27,
+       11
+      ],
+      "far_ci": [
+       -0.1223,
+       0.0307
+      ],
+      "share_fewer_false_alarms": 0.718,
+      "share_better_brier": 0.806
+     }
+    }
+   }
+  },
+  "pod_0.65": {
+   "0": {
+    "target_pod": 0.65,
+    "units": 71,
+    "variants": {
+     "v3_timing": {
+      "observed": {
+       "brier": -0.0008,
+       "false_alarms": -4,
+       "far": -0.0267
+      },
+      "brier_ci": [
+       -0.0017,
+       -0.0001
+      ],
+      "false_alarms_ci": [
+       -33,
+       10
+      ],
+      "far_ci": [
+       -0.1786,
+       0.0659
+      ],
+      "share_fewer_false_alarms": 0.73,
+      "share_better_brier": 0.989
+     },
+     "v3_hist": {
+      "observed": {
+       "brier": -0.0008,
+       "false_alarms": 1,
+       "far": -0.0053
+      },
+      "brier_ci": [
+       -0.0017,
+       -0.0
+      ],
+      "false_alarms_ci": [
+       -30,
+       18
+      ],
+      "far_ci": [
+       -0.1748,
+       0.1032
+      ],
+      "share_fewer_false_alarms": 0.555,
+      "share_better_brier": 0.979
+     },
+     "v3_timing_hist": {
+      "observed": {
+       "brier": -0.0013,
+       "false_alarms": -11,
+       "far": -0.0683
+      },
+      "brier_ci": [
+       -0.0024,
+       -0.0004
+      ],
+      "false_alarms_ci": [
+       -41,
+       7
+      ],
+      "far_ci": [
+       -0.2101,
+       0.0498
+      ],
+      "share_fewer_false_alarms": 0.78,
+      "share_better_brier": 1.0
+     },
+     "v3_all": {
+      "observed": {
+       "brier": -0.0045,
+       "false_alarms": -20,
+       "far": -0.1426
+      },
+      "brier_ci": [
+       -0.0081,
+       -0.0018
+      ],
+      "false_alarms_ci": [
+       -63,
+       2
+      ],
+      "far_ci": [
+       -0.3332,
+       0.0118
+      ],
+      "share_fewer_false_alarms": 0.93,
+      "share_better_brier": 1.0
+     }
+    }
+   },
+   "1": {
+    "target_pod": 0.65,
+    "units": 71,
+    "variants": {
+     "v3_timing": {
+      "observed": {
+       "brier": -0.0006,
+       "false_alarms": -7,
+       "far": -0.0221
+      },
+      "brier_ci": [
+       -0.0014,
+       0.0001
+      ],
+      "false_alarms_ci": [
+       -35,
+       9
+      ],
+      "far_ci": [
+       -0.1177,
+       0.0289
+      ],
+      "share_fewer_false_alarms": 0.817,
+      "share_better_brier": 0.94
+     },
+     "v3_hist": {
+      "observed": {
+       "brier": -0.0,
+       "false_alarms": 6,
+       "far": 0.0174
+      },
+      "brier_ci": [
+       -0.0005,
+       0.0004
+      ],
+      "false_alarms_ci": [
+       -21,
+       19
+      ],
+      "far_ci": [
+       -0.0843,
+       0.0588
+      ],
+      "share_fewer_false_alarms": 0.416,
+      "share_better_brier": 0.566
+     },
+     "v3_timing_hist": {
+      "observed": {
+       "brier": -0.0005,
+       "false_alarms": -1,
+       "far": -0.0104
+      },
+      "brier_ci": [
+       -0.0013,
+       0.0003
+      ],
+      "false_alarms_ci": [
+       -34,
+       14
+      ],
+      "far_ci": [
+       -0.1313,
+       0.0449
+      ],
+      "share_fewer_false_alarms": 0.732,
+      "share_better_brier": 0.895
+     },
+     "v3_all": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": 3,
+       "far": -0.0021
+      },
+      "brier_ci": [
+       -0.0008,
+       0.0002
+      ],
+      "false_alarms_ci": [
+       -27,
+       11
+      ],
+      "far_ci": [
+       -0.0848,
+       0.0364
+      ],
+      "share_fewer_false_alarms": 0.706,
+      "share_better_brier": 0.842
+     }
+    }
+   },
+   "2": {
+    "target_pod": 0.65,
+    "units": 71,
+    "variants": {
+     "v3_timing": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": 8,
+       "far": 0.0143
+      },
+      "brier_ci": [
+       -0.0013,
+       0.0005
+      ],
+      "false_alarms_ci": [
+       -25,
+       22
+      ],
+      "far_ci": [
+       -0.1134,
+       0.0465
+      ],
+      "share_fewer_false_alarms": 0.464,
+      "share_better_brier": 0.72
+     },
+     "v3_hist": {
+      "observed": {
+       "brier": 0.0,
+       "false_alarms": 4,
+       "far": 0.0111
+      },
+      "brier_ci": [
+       -0.0005,
+       0.0005
+      ],
+      "false_alarms_ci": [
+       -18,
+       21
+      ],
+      "far_ci": [
+       -0.0689,
+       0.0419
+      ],
+      "share_fewer_false_alarms": 0.368,
+      "share_better_brier": 0.484
+     },
+     "v3_timing_hist": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": 11,
+       "far": 0.0219
+      },
+      "brier_ci": [
+       -0.0014,
+       0.0006
+      ],
+      "false_alarms_ci": [
+       -29,
+       21
+      ],
+      "far_ci": [
+       -0.1311,
+       0.0522
+      ],
+      "share_fewer_false_alarms": 0.346,
+      "share_better_brier": 0.69
+     },
+     "v3_all": {
+      "observed": {
+       "brier": -0.0003,
+       "false_alarms": 1,
+       "far": -0.0009
+      },
+      "brier_ci": [
+       -0.0011,
+       0.0003
+      ],
+      "false_alarms_ci": [
+       -25,
+       18
+      ],
+      "far_ci": [
+       -0.1003,
+       0.0354
+      ],
+      "share_fewer_false_alarms": 0.556,
+      "share_better_brier": 0.806
+     }
+    }
+   }
+  }
+ }
+}

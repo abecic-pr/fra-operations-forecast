@@ -32,6 +32,10 @@ export type WindDataset = {
   nextDirectionChange?: {status:string; earliest:string|null; latest:string|null};
   rawMetar?: string;
   sourceErrors?: number;
+  /** Latest airport report (METAR) besides wind; values stay null when the report lacks them. */
+  currentWeather?: {observedAt:string; temperatureC:number|null; dewPointC:number|null; qnhHpa:number|null; visibilityRaw:string|null; ceilingFt:number|null};
+  forecastReferenceTime?: string|null;
+  forecastModel?: string|null;
 };
 export interface WindProvider { load(signal?: AbortSignal): Promise<WindDataset> }
 export const DEPARTURE_LIMIT_KT = 15;
@@ -149,7 +153,11 @@ export function adaptBackendSnapshot(input: unknown): WindDataset {
   return { mode: 'live', generatedAt: String(data.generated_at), frames, planningFrames, spatialMode: 'uniform-airport', source: 'Airport point forecast', currentObservation,
     operations:ops?{direction:ops.operating_direction==='07'||ops.operating_direction==='25'?ops.operating_direction:null,observedAt:time(ops.observed_at),since:time(ops.since),source:typeof ops.source==='string'?ops.source:'Reported operations'}:undefined,
     nextDirectionChange:change?{status:String(change.status??'unknown'),earliest:time(change.earliest),latest:time(change.latest)}:undefined,
-    rawMetar:typeof current?.raw_metar==='string'?current.raw_metar:undefined,sourceErrors:Array.isArray(quality?.source_errors)?quality.source_errors.length:0 };
+    rawMetar:typeof current?.raw_metar==='string'?current.raw_metar:undefined,sourceErrors:Array.isArray(quality?.source_errors)?quality.source_errors.length:0,
+    currentWeather:current&&time(current.valid_time)?{observedAt:String(current.valid_time),temperatureC:numeric(current.temperature_c),dewPointC:numeric(current.dew_point_c),qnhHpa:numeric(current.qnh_hpa),visibilityRaw:typeof current.visibility_raw==='string'?current.visibility_raw:null,
+      ceilingFt:Array.isArray(current.cloud_layers)?(current.cloud_layers as Record<string,unknown>[]).filter(l=>l.cover==='BKN'||l.cover==='OVC').map(l=>numeric(l.base)).filter((v):v is number=>v!==null).sort((x,y)=>x-y)[0]??null:null}:undefined,
+    forecastReferenceTime:time(data.forecast_reference_time),
+    forecastModel:typeof (data.forecast as Record<string,unknown>[])[0]?.model==='string'?String((data.forecast as Record<string,unknown>[])[0].model):null };
 }
 export function backendWindProvider(url = '/api/forecast'): WindProvider {
   return { load: async signal => {

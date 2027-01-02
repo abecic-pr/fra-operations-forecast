@@ -1,0 +1,3 @@
+# Only for a deployment packaged with deployment-data/ (trained wind models) and for training, see docs/deployment.md.
+# Match the version recorded in the deployed wind-model manifests.
+scikit-learn==1.9.1
